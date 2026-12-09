@@ -47,15 +47,16 @@ See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured hardware runs on Linux
 
 Tested on **Linux Mint 22.x** and **Ubuntu 24.04 (`amd64`)**:
 
-1. Download `oxiflash_0.2.0_amd64.deb` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/loftyabhi/oxiflash/releases) (or build locally with `sh packaging/build-deb.sh`).
+1. Download `oxiflash_0.2.0_amd64.deb` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/loftyabhi/oxiflash/releases) (or build locally with `sh packaging/build-deb.sh`, which outputs to `dist/`).
 2. Verify the download checksum:
    ```sh
    sha256sum -c SHA256SUMS.txt --ignore-missing
    ```
 3. Install the package as your normal user:
    ```sh
-   sudo apt install ./dist/oxiflash_0.2.0_amd64.deb
+   sudo apt install ./oxiflash_0.2.0_amd64.deb
    ```
+   *(If you built locally, run `sudo apt install ./dist/oxiflash_0.2.0_amd64.deb`.)*
 4. Open **OxiFlash** from your applications menu (or run `oxiflash`), insert your USB drive, pick your ISO/IMG (`SELECT`), review the target device model/path/serial in the confirmation prompt, click **Erase and write**, and wait for **Verified**.
 
 ---
