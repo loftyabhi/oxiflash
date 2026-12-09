@@ -1,0 +1,15 @@
+Package: oxiflash
+Version: 0.2.0
+Architecture: amd64
+Section: utils
+Priority: optional
+Maintainer: OxiFlash Contributors <loftyabhi@users.noreply.github.com>
+Homepage: https://github.com/loftyabhi/oxiflash
+Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-3.0, gir1.2-udisks-2.0, udisks2, util-linux (>= 2.39), fdisk, dosfstools (>= 4.2), mtools, 7zip, wimtools, libwim15t64 | libwim15, ntfs-3g
+Description: Fast, verified bootable Windows and Linux USB creator for Linux
+ OxiFlash is an independent Rufus-inspired Linux tool combining a GTK 3 /
+ UDisks2 frontend with a compiled Rust O_DIRECT core (oxiflash-core).
+ Write Windows 10/11 UEFI installers to FAT32 (zero-extraction ISO streaming +
+ automatic libwim WIM splitting + optional Windows User Experience bypasses) or
+ NTFS (with bundled Secure Boot UEFI:NTFS), or flash Linux ISOs and disk
+ images directly with Fast/Full/Off SHA-256 verification.

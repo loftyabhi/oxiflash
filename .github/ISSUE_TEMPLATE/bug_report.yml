@@ -1,0 +1,35 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in OxiFlash
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue! For wrong-disk detection or data-safety bugs, please include full `lsblk` output (anonymizing personal mount names if needed).
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Priority Check
+      options:
+        - label: This involves wrong-disk selection or suspected data loss on an unintended drive (urgent).
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear summary of what went wrong and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / OS
+      placeholder: "v0.2.0 / Linux Mint 22.3 Cinnamon (x86_64)"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Application Log Output
+      description: Paste output from the OxiFlash Log window or terminal.
+      render: text

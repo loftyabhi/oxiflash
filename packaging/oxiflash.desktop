@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=OxiFlash
+GenericName=Bootable USB Creator
+Comment=Fast, verified Windows and Linux bootable USB creator inspired by Rufus
+Exec=oxiflash
+Icon=oxiflash
+Terminal=false
+Categories=Utility;System;
+Keywords=USB;bootable;ISO;flash;Windows;Linux;Rufus;UEFI;NTFS;FAT32;
+StartupNotify=true
+StartupWMClass=OxiFlash

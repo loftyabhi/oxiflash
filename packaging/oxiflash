@@ -1,0 +1,5 @@
+#!/bin/sh
+# Formatter and partitioning tools live in sbin on Debian/Linux Mint.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+exec /usr/bin/python3 -EsB /usr/lib/oxiflash/launch.py "$@"

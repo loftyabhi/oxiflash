@@ -1,0 +1,17 @@
+│                            UEFI:NTFS v2.8 (x64)                             │
+[INFO] UEFI v2.70 (Ubuntu distribution of EDK II, 0x00010000)
+[INFO] QEMU Standard PC (Q35 + ICH9, 2009)
+[INFO] Ubuntu distribution of EDK II 2024.02-2ubuntu0.10
+[INFO] Secure Boot status: Enabled
+[INFO] Disconnecting potentially blocking drivers
+[INFO] Searching for target partition on boot disk:
+[INFO]   PciRoot(0x0)/Pci(0x2,0x0)/USB(0x0,0x0)
+[INFO] Found NTFS target partition:
+[INFO]   PciRoot(0x0)/Pci(0x2,0x0)/USB(0x0,0x0)/HD(1,GPT,3A7D9D22-5793-4C78-8779-29335275DDAE,0x800,0x18000)
+[INFO] Starting NTFS driver service:
+[INFO]   NTFS Driver 1.9 (ntfs-3g a2226ecd)
+[INFO] Opening target NTFS partition:
+[INFO]   Volume label is 'PROBE'
+[INFO] This system uses 64-bit x86 UEFI => searching for x64 UEFI bootloader
+[INFO] Launching 'EFI\BOOT\BOOTX64.EFI'...
+[FAIL]   Load failure: [26] Security Violation

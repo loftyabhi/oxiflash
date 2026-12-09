@@ -1,0 +1,30 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: OxiFlash
+Source: https://github.com/loftyabhi/oxiflash
+
+Files: *
+Copyright: 2026 OxiFlash Contributors
+License: GPL-3.0+
+
+Files: assets/uefi-ntfs.img
+Copyright: 2014-2026 Pete Batard <pete@akeo.ie>
+License: GPL-3.0+
+Comment: Bundled binary helper from UEFI:NTFS (https://github.com/pbatard/uefi-ntfs).
+ Contains UEFI NTFS/exFAT drivers and boot loader for Secure Boot UEFI:NTFS booting.
+
+License: GPL-3.0+
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ On Debian and Linux Mint systems, the complete text of the GNU General
+ Public License version 3 can be found in /usr/share/common-licenses/GPL-3.
+
+Acknowledgements & Third-Party Components:
+ - Inspired by Rufus (https://github.com/pbatard/rufus) by Pete Batard (GPLv3+).
+   OxiFlash is an independent Linux project and not an official Rufus release.
+ - UEFI:NTFS (https://github.com/pbatard/uefi-ntfs) by Pete Batard (GPLv3+).
+ - wimlib / wimtools (https://wimlib.net/) by Eric Biggers (GPLv3+).
+ - ntfs-3g (https://github.com/tuxera/ntfs-3g) (GPLv2+).
+ - 7-Zip / p7zip, dosfstools, mtools, util-linux, fdisk, UDisks2, GTK 3, Rust.

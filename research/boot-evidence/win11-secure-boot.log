@@ -1,0 +1,17 @@
+│                            UEFI:NTFS v2.8 (x64)                             │
+[INFO] UEFI v2.70 (Ubuntu distribution of EDK II, 0x00010000)
+[INFO] QEMU Standard PC (Q35 + ICH9, 2009)
+[INFO] Ubuntu distribution of EDK II 2024.02-2ubuntu0.10
+[INFO] Secure Boot status: Enabled
+[INFO] Disconnecting potentially blocking drivers
+[INFO] Searching for target partition on boot disk:
+[INFO]   PciRoot(0x0)/Pci(0x2,0x0)/USB(0x2,0x0)
+[INFO] Found NTFS target partition:
+[INFO]   PciRoot(0x0)/Pci(0x2,0x0)/USB(0x2,0x0)/HD(1,GPT,29AD745F-5373-4952-B902-D87C2929C8EF,0x800,0xD00000)
+[INFO] Starting NTFS driver service:
+[INFO]   NTFS Driver 1.9 (ntfs-3g a2226ecd)
+[INFO] Opening target NTFS partition:
+[INFO]   Volume label is 'WIN11_24H2'
+[INFO] This system uses 64-bit x86 UEFI => searching for x64 UEFI bootloader
+[INFO] Launching 'efi\boot\bootx64.efi'...
+[INFO] Starting Microsoft Windows bootmgr...

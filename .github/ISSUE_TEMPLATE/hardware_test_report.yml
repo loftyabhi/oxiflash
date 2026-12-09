@@ -1,0 +1,58 @@
+name: Hardware & ISO Compatibility Report
+description: Share real USB write timings and boot results on your hardware
+title: "[Hardware]: "
+labels: ["hardware-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Community hardware reports help verify USB controllers, UEFI/BIOS firmware, and Linux/Windows ISOs across machines we do not own.
+  - type: input
+    id: iso
+    attributes:
+      label: Image / ISO Tested
+      placeholder: "Win11_24H2_EnglishInternational_x64.iso or linuxmint-22.3-cinnamon-64bit.iso"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Write Mode & Filesystem
+      options:
+        - "DD image (raw via oxiflash-core)"
+        - "ISO extraction -> GPT FAT32 (Rust streaming + WIM split)"
+        - "ISO extraction -> GPT NTFS + UEFI:NTFS"
+    validations:
+      required: true
+  - type: dropdown
+    id: verify
+    attributes:
+      label: Verification Mode
+      options:
+        - "Fast"
+        - "Full"
+        - "Off"
+    validations:
+      required: true
+  - type: input
+    id: usb
+    attributes:
+      label: USB Drive & Port
+      placeholder: "e.g. HP USB Flash Drive 64GB, USB 3.0"
+    validations:
+      required: true
+  - type: input
+    id: pc
+    attributes:
+      label: PC / Motherboard & Secure Boot
+      placeholder: "e.g. Intel i5-3570K UEFI (Secure Boot Off) / ThinkPad T14 (Secure Boot On)"
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Write Timings & Boot Result
+      description: Paste stage timings from the OxiFlash Log window (`write`, `flush`, `verify`) and whether physical boot succeeded.
+      render: text
+    validations:
+      required: true

@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+.venv/
+
+# Rust
+/rust/oxiflash-core/target/
+rust/oxiflash-core/Cargo.lock
+
+# Packaging & local artifacts
+/dist/
+*.deb
+*.img
+*.iso
+!assets/uefi-ntfs.img
+
+# Local upstream reference tree (not part of OxiFlash source)
+/rufus-4.16/
+
+# Editor & OS
+.vscode/
+.idea/
+.DS_Store
+*~
