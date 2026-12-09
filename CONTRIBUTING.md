@@ -9,7 +9,7 @@ OxiFlash is an independent Linux project inspired by [Rufus](https://github.com/
 ```sh
 sudo apt update
 sudo apt install -y \
-  rustc cargo clippy rustfmt \
+  rustc cargo rust-clippy rustfmt \
   libwim-dev wimtools ntfs-3g 7zip dosfstools mtools genisoimage fdisk util-linux \
   python3 python3-gi gir1.2-gtk-3.0 gir1.2-udisks-2.0 udisks2 xvfb
 ```

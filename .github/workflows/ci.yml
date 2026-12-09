@@ -17,25 +17,25 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            rustc cargo clippy rustfmt \
+            rustc cargo rust-clippy rustfmt \
             libwim-dev wimtools ntfs-3g 7zip dosfstools mtools genisoimage fdisk util-linux \
             python3 python3-gi gir1.2-gtk-3.0 gir1.2-udisks-2.0 udisks2 xvfb
 
       - name: Build release Rust core
-        run: cargo build --release --manifest-path rust/oxiflash-core/Cargo.toml
+        run: /usr/bin/cargo build --release --manifest-path rust/oxiflash-core/Cargo.toml
 
       - name: Run Rust unit & integration tests
-        run: cargo test --manifest-path rust/oxiflash-core/Cargo.toml
+        run: /usr/bin/cargo test --manifest-path rust/oxiflash-core/Cargo.toml
 
       - name: Run Clippy (-D warnings)
-        run: cargo clippy --manifest-path rust/oxiflash-core/Cargo.toml --all-targets -- -D warnings
+        run: PATH=/usr/bin:$PATH /usr/bin/cargo clippy --manifest-path rust/oxiflash-core/Cargo.toml --all-targets -- -D warnings
 
       - name: Run Python unit & UI smoke tests (headless Xvfb)
         run: PATH=/usr/sbin:/usr/bin:/sbin:/bin xvfb-run -a /usr/bin/python3 -B -m unittest discover -s tests -v
 
       - name: Build Debian package and SHA-256 checksum
         run: |
-          sh packaging/build-deb.sh
+          PATH=/usr/sbin:/usr/bin:/sbin:/bin sh packaging/build-deb.sh
           dpkg-deb -c dist/oxiflash_*_amd64.deb | grep oxiflash-core
           cat dist/SHA256SUMS.txt
 
