@@ -19,12 +19,9 @@ sys.exit(main())
 PY
 chmod 644 "$stage/usr/lib/oxiflash/launch.py"
 
-if command -v cargo >/dev/null 2>&1; then
-    cargo build --release --manifest-path "$repo/rust/oxiflash-core/Cargo.toml"
-fi
-if [ -x "$repo/rust/oxiflash-core/target/release/oxiflash-core" ]; then
-    install -Dm755 "$repo/rust/oxiflash-core/target/release/oxiflash-core" "$stage/usr/lib/oxiflash/oxiflash-core"
-fi
+target_dir=${CARGO_TARGET_DIR:-"$repo/rust/oxiflash-core/target"}
+cargo build --release --target-dir "$target_dir" --manifest-path "$repo/rust/oxiflash-core/Cargo.toml"
+install -Dm755 "$target_dir/release/oxiflash-core" "$stage/usr/lib/oxiflash/oxiflash-core"
 
 install -Dm644 "$repo/assets/uefi-ntfs.img" "$stage/usr/share/oxiflash/uefi-ntfs.img"
 install -Dm644 "$repo/assets/oxiflash.png" "$stage/usr/share/icons/hicolor/512x512/apps/oxiflash.png"

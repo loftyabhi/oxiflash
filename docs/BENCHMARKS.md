@@ -25,8 +25,23 @@ All hardware benchmarks below were recorded on the same physical USB flash drive
 
 | Test | Environment | Outcome | Artifact |
 | --- | --- | --- | --- |
-| **UEFI:NTFS Secure Boot Gate** | QEMU OVMF (`x86_64`, Secure Boot on/off) | Empty helper partition drops to UEFI Shell; valid `uefi-ntfs.img` launches signed Windows Setup, rejects unsigned EFI binary | [`research/uefi-ntfs-smoke.sh`](../research/uefi-ntfs-smoke.sh), [`hp-usb-secure-boot.png`](../research/boot-evidence/hp-usb-secure-boot.png), [`win11-secure-boot.log`](../research/boot-evidence/win11-secure-boot.log) |
-| **Windows 11 24H2 NTFS + UEFI:NTFS** | QEMU OVMF + HP USB | Booted directly to Windows 11 Setup with Secure Boot active | [`hp-usb-win11-ntfs-setup.png`](../research/boot-evidence/hp-usb-win11-ntfs-setup.png) |
-| **Windows 11 24H2 FAT32 Split-WIM** | QEMU OVMF + Physical PC (`i5-3570K` UEFI) | Booted with TPM/RAM/Secure Boot/NRO bypasses straight to Windows 11 target partition selection (`install.swm` + `install2.swm`) | [`hp-usb-split-wim.png`](../research/boot-evidence/hp-usb-split-wim.png) |
-| **Linux Mint 22.3 Cinnamon DD** | QEMU OVMF/KVM + HP USB | Reached GRUB and booted Mint kernel cleanly | [`hp-usb-mint-grub.png`](../research/boot-evidence/hp-usb-mint-grub.png), [`hp-usb-mint-boot.png`](../research/boot-evidence/hp-usb-mint-boot.png) |
+| **UEFI:NTFS Secure Boot Gate** | QEMU OVMF (`x86_64`, Secure Boot on/off) | Empty helper partition drops to UEFI Shell; valid `uefi-ntfs.img` launches signed Windows Setup, rejects unsigned EFI binary | [QEMU smoke test](evidence/uefi-ntfs-smoke.sh), [Unsigned control log](evidence/unsigned-control.log), [`win11-secure-boot.log`](evidence/win11-secure-boot.log) |
+| **Windows 11 24H2 NTFS + UEFI:NTFS** | QEMU OVMF + HP USB | Booted directly to Windows 11 Setup with Secure Boot active | [`hp-usb-win11-ntfs-setup.png`](evidence/hp-usb-win11-ntfs-setup.png) |
+| **Windows 11 24H2 FAT32 Split-WIM** | QEMU OVMF + Physical PC (`i5-3570K` UEFI) | Booted with TPM/RAM/Secure Boot/NRO bypasses straight to Windows 11 target partition selection (`install.swm` + `install2.swm`) | [`hp-usb-split-wim.png`](evidence/hp-usb-split-wim.png) |
+| **Linux Mint 22.3 Cinnamon DD** | QEMU OVMF/KVM + HP USB | Reached GRUB and booted Mint kernel cleanly | [`hp-usb-mint-grub.png`](evidence/hp-usb-mint-grub.png), [`hp-usb-mint-boot.png`](evidence/hp-usb-mint-boot.png) |
 | **Mid-Write USB Unplug Safety** | Physical unplug on `/dev/sdb` mid-write | Failed cleanly with `Errno 19 (No such device)`, kept GPT unpublished, reported no false `Verified` | Verified against `/dev/sdb` |
+
+## Published package on a clean Mint desktop
+
+On 10 December 2026, the installer and checksum file were downloaded from the public [v0.2.0 release](https://github.com/loftyabhi/oxiflash/releases/tag/v0.2.0). The downloaded `oxiflash_0.2.0_amd64.deb` passed `sha256sum -c SHA256SUMS.txt`. Its SHA-256 was `8c1704fb5facde563ef7859f58ce8d8b8a2b863a64d34e234c5bcbe5cb7eaf73`.
+
+| Check | Observed result |
+| --- | --- |
+| Install on fresh media | Apt installed OxiFlash, wimtools and libwim15t64 in a Linux Mint 22.3 Cinnamon amd64 live VM. The two distribution dependency packages were supplied locally for the offline guest. |
+| Desktop integration | `gtk-launch oxiflash` opened the installed **OxiFlash 0.2.0** window as the ordinary live-session user. The installed CLI identified the fixture ISO as GPT / UEFI / FAT32. |
+| Write and readback | Through the installed GTK interface, the test selected a 256 MiB file-backed QEMU USB, confirmed its serial, and completed a GPT/FAT32 write with Full verification. The app reported `26c6b1621caedb8c9816526ea69d4c98b5673f0420f87cab084b385d683dbbf0`. |
+| Independent check | On the host, `sfdisk --verify` reported no GPT errors. The fixture file at `EFI/BOOT/BOOTX64.EFI` on the FAT32 volume matched its source byte for byte. |
+
+The small synthetic ISO exercises installation, device authorization, writing and verification. Boot compatibility measurements use the real installer media in the matrix above. [Ready window](evidence/mint-22.3-ready.png) · [Verified window](evidence/mint-22.3-verified.png)
+
+A second fresh Mint live session installed a package rebuilt from the working tree. With the image selected and Start enabled, attaching a second virtual USB added it to the selector without changing the first selection. Selecting the second USB and detaching it cleared the selection and disabled Start while the original USB remained attached. No write was started in the hotplug test.

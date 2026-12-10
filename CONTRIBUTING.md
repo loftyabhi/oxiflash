@@ -48,7 +48,7 @@ Run the GUI from the repository root:
 ## Good Areas to Contribute
 
 - **Hardware & ISO test reports:** Test on different USB 2.0/3.x drives, SD card readers, NVMe enclosures, UEFI/BIOS motherboards, and Linux/Windows ISOs, then file a [Hardware Test Report](.github/ISSUE_TEMPLATE/hardware_test_report.yml).
-- **Phase 2/3 roadmap features:** UDev/`Gio.VolumeMonitor` hotplug auto-refresh, Linux persistence (`casper-rw` / `writable`), Legacy MBR/Syslinux boot, compressed `.xz`/`.gz`/`.zst` streaming, pure-Rust NTFS formatting, and desktop translations (`gettext` `.po`/`.mo`).
+- **Roadmap features:** desktop translations (v0.2.1), Linux persistence (`casper-rw` / `writable`), Legacy MBR/Syslinux boot, compressed `.xz`/`.gz`/`.zst` streaming, and pure-Rust NTFS formatting. See [ROADMAP.md](ROADMAP.md) for sequencing.
 
 ## Pull Request Checklist
 

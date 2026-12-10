@@ -1,6 +1,6 @@
 # OxiFlash Roadmap & Project Status
 
-OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxiflash`). Status as of **9 December 2026 (`v0.2.0`)**.
+OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxiflash`). Status as of **10 December 2026 (`v0.2.0`)**.
 
 ## Product Promise
 
@@ -12,7 +12,7 @@ OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxif
 ## Shipped in v0.2.0
 
 ### Verified Core & Hardware Coverage
-- **Zero-dependency Rust core (`oxiflash-core`):** Pure-Rust UDF/ISO9660 streaming reader, GPT + streaming FAT32 builder, multi-core SHA-256 (`~423 MB/s`), `O_DIRECT` 3-stage pipeline, `Fast`/`Full`/`Off` verification, and `-lwim` C FFI (`install.wim` splitting + `boot.wim` `/Autounattend.xml` injection).
+- **Rust core with no crates.io dependencies (`oxiflash-core`):** Pure-Rust UDF/ISO9660 streaming reader, GPT + streaming FAT32 builder, multi-core SHA-256 (`~423 MB/s`), `O_DIRECT` 3-stage pipeline, `Fast`/`Full`/`Off` verification, and `-lwim` C FFI (`install.wim` splitting + `boot.wim` `/Autounattend.xml` injection).
 - **Zero-root GTK 3 UI + UDisks2 fd passing (`oxiflash`):** Opens target block devices via UDisks2 Polkit authorization and hands pinned file descriptors (`pass_fds`) cleanly to `oxiflash-core`.
 - **Windows 11 `24H2` (`5.43 GiB`):**
   - `GPT + FAT32` via Rust zero-extraction streaming + WIM split + WUE bypasses (`106.6s` total prep+split, `0.00s` flush, `1.18s` Fast verify; `1,057` files verified cleanly on read-only remount).
@@ -27,8 +27,8 @@ See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for recorded timings and evidence a
 ## Open Follow-ups for v0.2.x & Phase 3
 
 ### Short-Term Polish (`v0.2.1`)
-- Install `oxiflash_0.2.0_amd64.deb` on a fresh Mint 22.x / Ubuntu 24.04 desktop and verify launch from desktop menu + full GUI UDisks2 Polkit flow.
-- UDev / `Gio.VolumeMonitor` hotplug auto-refresh so plugging or removing USB drives refreshes the selector automatically.
+- Verify the published installer on a fresh Ubuntu 24.04 desktop. The Mint 22.3 live desktop passed installation, menu launch and a fully verified write to a virtual USB through UDisks2. [Mint package test](docs/BENCHMARKS.md#published-package-on-a-clean-mint-desktop)
+- Extend hotplug coverage to physical USB controllers. On Mint 22.3 in QEMU, attaching another USB preserved the selected target and removing the selected USB cleared the selection and disabled Start.
 - Populated `gettext` locale catalogs (`.po`/`.mo`) and Language switcher wiring.
 
 ### Phase 3: Feature Parity

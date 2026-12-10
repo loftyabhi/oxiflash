@@ -2,6 +2,12 @@
 
 All notable changes to OxiFlash are documented in this file.
 
+## Unreleased
+
+- Added an optional expected SHA-256 for the selected image. Start verifies the source before opening the USB and writes the checked bytes.
+- Flush-only writes now finish with **Written**. Full and Fast readback retain **Verified**.
+- Archived the [original port notes](docs/research/PORT_NOTES.md) and consolidated [boot evidence](docs/evidence/).
+
 ## [0.2.0] - 2026-12-09
 
 ### Highlights

@@ -2,7 +2,7 @@
 # Boot the release helper from a file-backed USB device. Requires GNU binutils,
 # wimlib-imagex, mkntfs, sfdisk, x86 QEMU and the OVMF 4M firmware pair.
 set -euo pipefail
-helper="$(dirname "$(realpath "$0")")/../assets/uefi-ntfs.img"
+helper="$(dirname "$(realpath "$0")")/../../assets/uefi-ntfs.img"
 firmware="${OVMF_DIR:-/usr/share/OVMF}"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT

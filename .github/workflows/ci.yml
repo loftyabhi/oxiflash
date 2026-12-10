@@ -44,3 +44,37 @@ jobs:
         with:
           name: oxiflash-amd64-deb
           path: dist/
+
+  install-package:
+    needs: build-and-test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: oxiflash-amd64-deb
+          path: release
+
+      - name: Install the verified package on a fresh runner
+        working-directory: release
+        run: |
+          sha256sum --check --strict SHA256SUMS.txt
+          sudo apt-get update
+          sudo apt-get install -y ./oxiflash_*_amd64.deb xvfb xauth dbus-x11 x11-utils libgtk-3-bin
+
+      - name: Check installed commands and launch the desktop entry
+        run: |
+          cd "$RUNNER_TEMP"
+          test "$(/usr/bin/oxiflash --version)" = "OxiFlash $(dpkg-query -W -f='${Version}' oxiflash)"
+          /usr/lib/oxiflash/oxiflash-core --bench-sha256 1
+          xvfb-run -a dbus-run-session -- bash -eu <<'CHECK'
+          gtk-launch oxiflash
+          for attempt in {1..50}; do
+            window=$(xwininfo -root -tree | awk '/"OxiFlash [0-9]/ {print $1; exit}')
+            if [[ -n "$window" ]] && xwininfo -id "$window" | grep -q 'Map State: IsViewable'; then
+              exit 0
+            fi
+            sleep 0.2
+          done
+          xwininfo -root -tree
+          exit 1
+          CHECK

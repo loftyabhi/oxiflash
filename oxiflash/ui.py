@@ -12,7 +12,7 @@ import tempfile
 from threading import Event, Thread
 
 from oxiflash import __app_name__, __version__
-from oxiflash.checksums import compute_checksums
+from oxiflash.checksums import checked_source, compute_checksums, load_sha256, normalize_sha256
 from oxiflash.devices import cluster_sizes, current_target, format_cluster_label, scan
 from oxiflash.i18n import _
 from oxiflash.images import inspect_image, sanitize_label
@@ -43,7 +43,8 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
     Gdk.set_program_class("OxiFlash")
     if not Gtk.init_check()[0]:
         raise RuntimeError("A graphical session is required. Use --list in a terminal.")
-    GLib.set_application_name(_(__app_name__))
+    if GLib.get_application_name() != _(__app_name__):
+        GLib.set_application_name(_(__app_name__))
     Gtk.Window.set_default_icon_name("drive-removable-media")
     for icon_path in (
         Path("/usr/share/icons/hicolor/512x512/apps/oxiflash.png"),
@@ -156,6 +157,16 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
     verify_combo.append("off", _("Verification: Flush only (No readback)"))
     verify_combo.set_active_id(default_verify if default_verify in ("full", "fast", "off") else "full")
     adv_fmt_box.pack_start(verify_combo, False, False, 0)
+    expected_hash = Gtk.Entry()
+    expected_hash.set_placeholder_text(_("Optional publisher SHA-256"))
+    expected_hash.set_tooltip_text(_("Checks a private copy of the image before opening the USB. Requires temporary space equal to the image size."))
+    load_hash = Gtk.Button(label=_("Load checksum…"))
+    hash_row = Gtk.Box(spacing=6)
+    hash_row.pack_start(expected_hash, True, True, 0)
+    hash_row.pack_start(load_hash, False, False, 0)
+    hash_row.set_sensitive(False)
+    adv_fmt_box.pack_start(field_label(_("Expected source SHA-256"), expected_hash), False, False, 0)
+    adv_fmt_box.pack_start(hash_row, False, False, 0)
     adv_fmt.add(adv_fmt_box)
     root.pack_start(adv_fmt, False, False, 0)
 
@@ -388,6 +399,24 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         cancel_hash.set()
         dlg.destroy()
 
+    def choose_checksum(*_args):
+        if image is None:
+            return
+        dlg = Gtk.FileChooserDialog(title=_("Load checksum file"), transient_for=window,
+                                    action=Gtk.FileChooserAction.OPEN)
+        dlg.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Open"), Gtk.ResponseType.ACCEPT)
+        if dlg.run() == Gtk.ResponseType.ACCEPT:
+            try:
+                value = load_sha256(dlg.get_filename(), image.path.name)
+            except (ValueError, OSError) as exc:
+                error = Gtk.MessageDialog(transient_for=dlg, modal=True, message_type=Gtk.MessageType.ERROR,
+                                          buttons=Gtk.ButtonsType.CLOSE, text=str(exc))
+                error.run()
+                error.destroy()
+            else:
+                expected_hash.set_text(value)
+        dlg.destroy()
+
     def selected_cluster_bytes():
         cid = clusters.get_active_id()
         if not cid or cid == "default":
@@ -411,7 +440,13 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                 else (selected.size // MIB - margin) * MIB >= max(image.bytes, 64 * MIB)
             )
         eligible = selected and selected.sector_size == 512 and fits and can_write
-        start.set_sensitive(bool(eligible and cancel is None))
+        checksum_error = None
+        if expected_hash.get_text().strip():
+            try:
+                normalize_sha256(expected_hash.get_text())
+            except ValueError as exc:
+                checksum_error = str(exc)
+        start.set_sensitive(bool(eligible and cancel is None and checksum_error is None))
 
         parts = []
         if selected:
@@ -435,6 +470,8 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                 parts.append(_("Preview only. This mode/filesystem combination is not yet writable."))
             if selected and selected.sector_size != 512:
                 parts.append(_("Writing requires 512-byte logical sectors."))
+        if checksum_error:
+            parts.append(checksum_error)
         preview.set_text("\n".join(parts))
 
     def update_clusters(*_args):
@@ -537,6 +574,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
             return False
 
         image = report
+        hash_row.set_sensitive(True)
         custom_label = False
         hash_btn.set_sensitive(True)
         boot_display.remove_all()
@@ -562,6 +600,8 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         if not filename:
             return
         image = None
+        expected_hash.set_text("")
+        hash_row.set_sensitive(False)
         hash_btn.set_sensitive(False)
         select_btn.set_sensitive(False)
         modes.remove_all()
@@ -640,13 +680,14 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
             progress_bar.set_fraction(fraction)
         return False
 
-    def complete(message, verified):
+    def complete(message, outcome):
         nonlocal cancel, dirty_write
         cancel = None
         dirty_write = False
         for widget in (select_btn, fixed, refresh, verify_combo, settings_btn):
             widget.set_sensitive(True)
         if image:
+            hash_row.set_sensitive(True)
             hash_btn.set_sensitive(True)
             modes.set_sensitive(len(image.modes) > 1)
             schemes.set_sensitive(len(image.partition_schemes(modes.get_active_id())) > 1)
@@ -656,9 +697,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         close_btn.set_label(_("CLOSE"))
         close_btn.set_sensitive(True)
         reload()
-        display_progress(_("Ready") if verified else _("Stopped"), 1.0 if verified else 0.0)
-        if verified:
-            progress_bar.set_text(_("Verified"))
+        display_progress(outcome, 0.0 if outcome == _("Stopped") else 1.0)
         result.set_text(message)
         append_log(message)
         return False
@@ -669,6 +708,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         if not device or not image or cancel is not None or not start.get_sensitive():
             return
         report = image
+        expected = expected_hash.get_text().strip().lower()
         allow_fixed = fixed.get_active()
         mode = modes.get_active_id()
         raw = mode == "DD image"
@@ -732,10 +772,11 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         )
         serial = f"\nSerial: {device.serial}" if device.serial else ""
         target_desc = _("Direct disk image (DD)") if raw else f"GPT / {filesystem} (Label: {vol_label})"
+        check_desc = f"Expected source SHA-256: {expected}\n" if expected else ""
         dialog.format_secondary_text(
             f"{device.path} ({device.identity}){serial}\n"
             f"Image: {report.path.name}\n"
-            f"Target: {target_desc}\n\n"
+            f"Target: {target_desc}\n{check_desc}\n"
             "To continue with this operation, click Erase and write. To abort, click Cancel."
         )
         dialog.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
@@ -749,7 +790,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         cancel = Event()
         dirty_write = False
         token = cancel
-        for widget in (combo, fixed, refresh, select_btn, hash_btn, modes, schemes, targets,
+        for widget in (combo, fixed, refresh, select_btn, hash_btn, hash_row, modes, schemes, targets,
                        filesystems, clusters, vol_entry, verify_combo, settings_btn, start):
             widget.set_sensitive(False)
         close_btn.set_label(_("CANCEL"))
@@ -779,11 +820,17 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                         return current_target(device, report.path, work, allow_fixed)
 
                     confirm_current()
+                    source = report
+                    if expected:
+                        phase = _("Checking source SHA-256")
+                        progress(phase, 0)
+                        source = checked_source(report, expected, work, token, lambda f: progress(phase, f))
+                        append_log(f"Source SHA-256 matched: {expected}")
                     use_rust = supports_rust_write(raw, scheme=scheme, filesystem=filesystem)
                     staged = None
                     if not raw and not use_rust:
                         staged = stage(
-                            report,
+                            source,
                             device.size,
                             work,
                             token,
@@ -799,7 +846,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                         if use_rust:
                             res = run_rust_write(
                                 fd,
-                                report,
+                                source,
                                 device,
                                 work,
                                 token,
@@ -816,7 +863,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                             )
                         elif raw:
                             res = write_raw(
-                                fd, report, device.size, token, progress, first_write,
+                                fd, source, device.size, token, progress, first_write,
                                 verify_mode=verify_mode, log=append_log,
                             )
                         else:
@@ -831,13 +878,14 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                     if dirty
                     else "No installer bytes were written to the USB."
                 )
-                GLib.idle_add(complete, f"{reason} {state}", False)
+                GLib.idle_add(complete, f"{reason} {state}", _("Stopped"))
             else:
+                outcome = _("Written") if res.verify_mode == "off" else _("Verified")
                 summary = (
-                    f"Verified on {device.path} ({res.verify_mode}). "
+                    f"{outcome} on {device.path} ({res.verify_mode}). "
                     f"Write: {res.write_mbps:.1f} MB/s. SHA-256: {res.digest}"
                 )
-                GLib.idle_add(complete, summary, True)
+                GLib.idle_add(complete, summary, outcome)
 
         Thread(target=worker, daemon=True).start()
 
@@ -895,6 +943,8 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
     settings_btn.connect("clicked", open_settings_dialog)
     log_btn.connect("clicked", open_log_window)
     hash_btn.connect("clicked", open_checksum_dialog)
+    expected_hash.connect("changed", update_preview)
+    load_hash.connect("clicked", choose_checksum)
     select_btn.connect("clicked", choose_image)
     start.connect("clicked", begin)
     close_btn.connect("clicked", on_close_or_cancel)

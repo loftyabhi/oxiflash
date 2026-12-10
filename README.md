@@ -8,10 +8,16 @@
   <strong>Fast, verified Windows &amp; Linux bootable USB creator for Linux (Rust + GTK 3) — an independent, open-source Rufus-inspired USB imaging tool.</strong>
 </p>
 
+[![CI](https://github.com/loftyabhi/oxiflash/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/loftyabhi/oxiflash/actions/workflows/ci.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
 [![Platform: Linux Mint 22.x / Ubuntu 24.04](https://img.shields.io/badge/Platform-Linux%20x86__64-orange.svg)](#install-and-use)
 
-Looking for a **Rufus-style Windows 11 or Linux USB creator natively on Linux**? OxiFlash pairs a familiar single-window GTK 3 interface with a **zero-dependency Rust `O_DIRECT` engine (`oxiflash-core`)** that streams ISOs directly to USB without filling your disk with staging copies or misleading page-cache progress bars.
+OxiFlash creates Windows and Linux USB installers from a GTK desktop. Its Rust engine streams FAT32 and direct disk-image writes and uses no crates.io dependencies. Windows image splitting uses the system wimlib library. NTFS mode stages a temporary NTFS image before writing it.
+
+<p align="center">
+  <img src="docs/evidence/mint-22.3-ready.png" width="310" alt="OxiFlash on Linux Mint with a virtual USB and UEFI fixture ISO selected">
+  <img src="docs/evidence/mint-22.3-verified.png" width="340" alt="OxiFlash reporting full verification of the file-backed test drive">
+</p>
 
 > **Independence & Credit:** OxiFlash is an independent Linux project inspired by [Rufus](https://github.com/pbatard/rufus) by Pete Batard, licensed under the GNU General Public License v3 or later ([LICENSE](LICENSE)). It is not an official Rufus release.
 
@@ -37,7 +43,7 @@ Looking for a **Rufus-style Windows 11 or Linux USB creator natively on Linux**?
 | Hybrid Linux ISO (Mint, Ubuntu, Debian, etc.) | Direct disk image (`DD`) with deferred sector-0 publish & stale backup-GPT wipe | Rust `oxiflash-core` |
 | Uncompressed bootable `.img` / `.dd` | Sector-aligned direct write + SHA-256 verification | Rust `oxiflash-core` |
 
-See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured hardware runs on Linux Mint 22.3 (`dd` baseline, Mint 22.3 DD `6.71 MB/s` / `1.30s` Fast verify, Windows 11 24H2 GPT FAT32 `106.6s` total prep+split / `0.00s` flush / `1.18s` Fast verify, QEMU OVMF Secure Boot, and physical UEFI PC boot evidence).
+On the HP test stick, the Mint write averaged 6.71 MB/s and the sustained direct-write baseline measured 6.40 MB/s. Both figures describe this particular drive. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured hardware runs on Linux Mint 22.3 (`dd` baseline, Mint 22.3 DD `6.71 MB/s` / `1.30s` Fast verify, Windows 11 24H2 GPT FAT32 `106.6s` total prep+split / `0.00s` flush / `1.18s` Fast verify, QEMU OVMF Secure Boot, and physical UEFI PC boot evidence).
 
 *Current limitations:* Supported USB targets use 512-byte logical sectors. Legacy BIOS-only (`MBR`) ISO extraction is preview-only in `0.2.0`; see [ROADMAP.md](ROADMAP.md) for Phase 3 items (Rust NTFS, MBR BIOS boot, live persistence, compressed `.xz`/`.gz`/`.zst` streaming, translations).
 
@@ -45,12 +51,12 @@ See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured hardware runs on Linux
 
 ## Install and Use
 
-Tested on **Linux Mint 22.x** and **Ubuntu 24.04 (`amd64`)**:
+The v0.2.0 release package was installed and launched from its desktop entry in a fresh **Linux Mint 22.3 Cinnamon live VM (amd64)**. The installed app completed a fully verified write to a virtual USB. Ubuntu 24.04 is a build and CI target. A fresh Ubuntu desktop installation test is still open. [Installation evidence](docs/BENCHMARKS.md#published-package-on-a-clean-mint-desktop)
 
 1. Download `oxiflash_0.2.0_amd64.deb` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/loftyabhi/oxiflash/releases) (or build locally with `sh packaging/build-deb.sh`, which outputs to `dist/`).
 2. Verify the download checksum:
    ```sh
-   sha256sum -c SHA256SUMS.txt --ignore-missing
+   sha256sum --check --strict SHA256SUMS.txt
    ```
 3. Install the package as your normal user:
    ```sh
@@ -58,6 +64,12 @@ Tested on **Linux Mint 22.x** and **Ubuntu 24.04 (`amd64`)**:
    ```
    *(If you built locally, run `sudo apt install ./dist/oxiflash_0.2.0_amd64.deb`.)*
 4. Open **OxiFlash** from your applications menu (or run `oxiflash`), insert your USB drive, pick your ISO/IMG (`SELECT`), review the target device model/path/serial in the confirmation prompt, click **Erase and write**, and wait for **Verified**.
+
+### Checking the source image (development build)
+
+Under **Show advanced format options**, paste the publisher’s SHA-256 or choose **Load checksum…** to read a digest or a GNU checksum list. Named entries must match the selected image filename. OxiFlash checks a private copy before opening the USB and writes from that copy. Allow extra temporary space equal to the image size when using this option. A mismatch stops the job before the USB is opened. You can select a different temporary directory in **Settings**.
+
+Source integrity and USB readback are separate checks. Full and Fast readback finish with **Verified**. Flush-only writes finish with **Written**.
 
 ---
 

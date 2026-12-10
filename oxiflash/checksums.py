@@ -4,11 +4,13 @@
 
 """Streaming cryptographic checksum computation for boot images."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
+import os
+import re
 from pathlib import Path
 
-from oxiflash.writer import Cancelled, checkpoint
+from oxiflash.writer import check_staging_space, checkpoint
 
 HASH_CHUNK = 4 * 1024 * 1024
 
@@ -46,3 +48,61 @@ def compute_checksums(path, cancel, progress=None):
             if progress and total > 0:
                 progress(min(1.0, processed / total))
     return Checksums(*(h.hexdigest() for h in hashers))
+
+
+def normalize_sha256(text):
+    value = text.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise ValueError("Expected SHA-256 must contain 64 hexadecimal digits.")
+    return value
+
+
+def load_sha256(path, image_name):
+    """Accept a bare digest or the selected filename's entry in a GNU checksum list."""
+    with Path(path).open("rb") as stream:
+        data = stream.read(4 * 1024 * 1024 + 1)
+    if len(data) > 4 * 1024 * 1024:
+        raise ValueError("Checksum file exceeds 4 MiB.")
+    text = data.decode("utf-8-sig")
+    if re.fullmatch(r"[0-9a-fA-F]{64}", text.strip()):
+        return normalize_sha256(text)
+    matches = set()
+    for line in text.splitlines():
+        match = re.fullmatch(r"([a-fA-F0-9]{64}) [ *](.+)", line)
+        if match and match[2].removeprefix("./") == image_name:
+            matches.add(match[1].lower())
+    if len(matches) != 1:
+        raise ValueError(f"Expected one unambiguous SHA-256 for {image_name}.")
+    return matches.pop()
+
+
+def checked_source(report, expected, work, cancel, progress):
+    """Make the exact bytes checked against the publisher digest the writer's private input."""
+    expected = normalize_sha256(expected)
+    checkpoint(cancel)
+    check_staging_space(work, report.bytes)
+    folder = work / "checked-source"
+    folder.mkdir(mode=0o700)
+    dest = folder / report.path.name
+    digest = hashlib.sha256()
+    copied = 0
+    with report.path.open("rb") as src, dest.open("xb") as dst:
+        info = os.fstat(src.fileno())
+        if (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns) != report.fingerprint:
+            raise ValueError("The selected image changed. Select it again.")
+        while copied < report.bytes:
+            checkpoint(cancel)
+            block = src.read(min(HASH_CHUNK, report.bytes - copied))
+            if not block:
+                raise ValueError("The source image ended before its expected size.")
+            dst.write(block)
+            digest.update(block)
+            copied += len(block)
+            progress(copied / report.bytes)
+        if src.read(1):
+            raise ValueError("The source image grew during the checksum check.")
+    checkpoint(cancel)
+    if digest.hexdigest() != expected:
+        raise ValueError("The source image does not match the expected SHA-256.")
+    info = dest.stat()
+    return replace(report, path=dest, fingerprint=(info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns))

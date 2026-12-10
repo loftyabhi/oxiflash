@@ -22,7 +22,7 @@ Please report any issue affecting:
 
 Do **not** open a public GitHub issue for security or data-loss vulnerabilities before maintainers can triage and patch them.
 
-1. Use GitHub **Private Vulnerability Reporting** ("Security" tab -> "Report a vulnerability"), if enabled on the repository.
-2. Otherwise contact the repository maintainer privately with minimal file-backed reproduction steps (never destructive scripts targeting real drives).
+1. Use GitHub **Private Vulnerability Reporting** ([https://github.com/loftyabhi/oxiflash/security/advisories/new](https://github.com/loftyabhi/oxiflash/security/advisories/new), under **Security -> Report a vulnerability**).
+2. If private advisories are unavailable, contact the repository maintainer via [https://github.com/loftyabhi](https://github.com/loftyabhi) with minimal file-backed reproduction steps (never destructive scripts targeting real drives).
 
 We prioritize wrong-disk and data-integrity fixes ahead of all feature requests.
