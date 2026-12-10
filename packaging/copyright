@@ -12,6 +12,13 @@ License: GPL-3.0+
 Comment: Bundled binary helper from UEFI:NTFS (https://github.com/pbatard/uefi-ntfs).
  Contains UEFI NTFS/exFAT drivers and boot loader for Secure Boot UEFI:NTFS booting.
 
+Files: rust/oxiflash-core/src/bootrecords.rs
+Copyright: 2002-2011 Henrik Carlqvist et al. (ms-sys)
+           2011-2026 Pete Batard <pete@akeo.ie> (Rufus)
+           2026 OxiFlash Contributors
+License: GPL-2.0+ or GPL-3.0+
+Comment: Derived from Rufus ms-sys MBR and FAT32/NTFS VBR boot record tables.
+
 License: GPL-3.0+
  This program is free software: you can redistribute it and/or modify
  it under the terms of the GNU General Public License as published by
@@ -26,5 +33,9 @@ Acknowledgements & Third-Party Components:
    OxiFlash is an independent Linux project and not an official Rufus release.
  - UEFI:NTFS (https://github.com/pbatard/uefi-ntfs) by Pete Batard (GPLv3+).
  - wimlib / wimtools (https://wimlib.net/) by Eric Biggers (GPLv3+).
+ - ms-sys (https://ms-sys.sourceforge.net/) by Henrik Carlqvist (GPLv2+).
+ - Syslinux (https://wiki.syslinux.org/) (GPLv2+).
+ - GNU GRUB (https://www.gnu.org/software/grub/) (GPLv3+).
+ - e2fsprogs (https://e2fsprogs.sourceforge.net/) (GPLv2+).
  - ntfs-3g (https://github.com/tuxera/ntfs-3g) (GPLv2+).
  - 7-Zip / p7zip, dosfstools, mtools, util-linux, fdisk, UDisks2, GTK 3, Rust.

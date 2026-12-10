@@ -2,8 +2,15 @@
 
 All notable changes to OxiFlash are documented in this file.
 
-## Unreleased
+## [0.3.0] - 2026-12-10
 
+### Highlights
+- **Pure-Rust Streaming NTFS 3.1 + `UEFI:NTFS` (`rust/oxiflash-core/src/ntfs.rs`):** Zero-staging-image NTFS formatter writing `$Boot`, backup `$Boot`, `$MFT`, `$MFTMirr`, multi-level `$I30` B-tree directories, signed mapping-pair run lengths, `$LogFile`, `$Volume`, `$AttrDef`, `$Bitmap`, `$BadClus`, `$Secure`, `$UpCase`, and `$Extend` directly through `O_DIRECT` (`0.0 MiB` staging vs `11.1 GiB` in legacy Python/`ntfs-3g`).
+- **Legacy BIOS (`MBR`) Booting (`rust/oxiflash-core/src/mbr.rs` + `bootrecords.rs`):** Pure-Rust MBR partition tables, Windows `BOOTMGR` FAT32/NTFS VBR bootstrap records (derived from `ms-sys`/Rufus `GPLv2+`/`GPLv3+`), unprivileged `syslinux -i -d /<dir> --offset ... /proc/self/fd/<fd>`, and relocatable GRUB `i386-pc` post-MBR `core.img` installation.
+- **Linux Live Persistence (`casper` `writable` / Debian `persistence`):** Resizable `ext4` persistence partition slider, unprivileged `mkfs.ext4` formatting over pinned fd, and automatic `persistent`/`persistence` kernel parameter patching across `grub.cfg` and `isolinux`/`syslinux` configs.
+- **Compressed & Virtual Images:** Streaming pipe/offset writes for `.img.gz`, `.img.xz`, `.img.zst`, `.zip`, and fixed `.vhd` via `--source-fd` / `--source-bytes` with zero temporary extraction.
+- **Multi-pass `O_DIRECT` Bad-Block Check (`rust/oxiflash-core/src/badblocks.rs` + GTK UI):** Optional 1–4 pass destructive sector write/readback scan (`0x55`, `0xaa`, `0xff`, `0x00`) under **Show advanced format options** that aborts writing if any damaged sector is found.
+- **Internationalization (`gettext` & Settings UI):** Shipped compiled `.po`/`.mo` locale catalogs (`en`, `es`, `fr`, `de`, `hi`) and a Language switcher in Settings.
 - Added an optional expected SHA-256 for the selected image. Start verifies the source before opening the USB and writes the checked bytes.
 - Flush-only writes now finish with **Written**. Full and Fast readback retain **Verified**.
 - Archived the [original port notes](docs/research/PORT_NOTES.md) and consolidated [boot evidence](docs/evidence/).

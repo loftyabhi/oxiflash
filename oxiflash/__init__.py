@@ -4,5 +4,5 @@
 
 """OxiFlash creates verified Windows and Linux bootable USB drives."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __app_name__ = "OxiFlash"

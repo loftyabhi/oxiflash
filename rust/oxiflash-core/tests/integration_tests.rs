@@ -6,17 +6,18 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::io::AsRawFd;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use oxiflash_core::badblocks::{run_bad_blocks, BadBlockConfig};
 use oxiflash_core::devices::{dev_maj_min, verify_opened_block_fd, Device};
 use oxiflash_core::direct_io::{fstat_raw, pwrite_all};
 use oxiflash_core::gpt::MIB;
 use oxiflash_core::pipeline::{CancelToken, VerifyMode, WriteError};
 use oxiflash_core::sha256::{to_hex, Sha256};
 use oxiflash_core::writer::{
-    write_iso_to_gpt_fat32, write_raw_image, write_tree_to_gpt_fat32, WindowsCustomization,
-    WriteConfig,
+    write_iso_to_gpt_fat32, write_iso_to_target, write_raw_image, write_tree_to_gpt_fat32,
+    IsoWriteSpec, PartitionScheme, TargetFilesystem, WindowsCustomization, WriteConfig,
 };
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -492,4 +493,563 @@ fn test_write_iso_to_gpt_fat32_udf_and_wue_bypass() {
     assert_eq!(mtype_orig_app.stdout, b"ORIG_APPRAISER_DLL");
 
     let _ = fs::remove_dir_all(&work);
+}
+
+#[test]
+fn test_bad_blocks_passes_and_cancellation() {
+    let work = temp_dir("badblocks");
+    let target_path = work.join("disk.img");
+    let target = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(target_path)
+        .unwrap();
+    target.set_len(8 * MIB).unwrap();
+
+    let cfg = BadBlockConfig {
+        passes: 2,
+        force_direct_regular: true,
+        ..Default::default()
+    };
+    let mut started = false;
+    let res = run_bad_blocks(
+        target.as_raw_fd(),
+        8 * MIB,
+        &cfg,
+        || started = true,
+        |_, _| {},
+    )
+    .expect("2-pass bad-block scan");
+    assert!(started);
+    assert_eq!(res.passes, 2);
+    assert_eq!(res.bad_sectors, 0);
+    assert_eq!(res.bytes_tested, 8 * MIB);
+
+    // Pre-cancelled token must abort cleanly before writing anything.
+    let cancel_tok = CancelToken::new();
+    cancel_tok.cancel();
+    let cfg_cancel = BadBlockConfig {
+        passes: 1,
+        cancel: cancel_tok,
+        force_direct_regular: true,
+    };
+    let err = run_bad_blocks(target.as_raw_fd(), 8 * MIB, &cfg_cancel, || panic!("must not start"), |_, _| {})
+        .unwrap_err();
+    assert!(matches!(err, WriteError::Cancelled));
+
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[test]
+fn test_write_iso_to_gpt_ntfs_and_uefi_ntfs_qemu_boot() {
+    let work = temp_dir("iso-ntfs-qemu");
+    let src = work.join("iso_root");
+    let wim_src = work.join("wim_src");
+    fs::create_dir_all(src.join("efi/boot")).unwrap();
+    fs::create_dir_all(src.join("sources")).unwrap();
+    fs::create_dir_all(wim_src.join("Windows/System32")).unwrap();
+
+    // Build an actual x86_64 UEFI probe binary if binutils (as/ld) are available, else dummy bytes.
+    let mut built_real_efi = false;
+    let probe_s = work.join("probe.s");
+    let probe_o = work.join("probe.o");
+    let bootx64 = src.join("efi/boot/bootx64.efi");
+    fs::write(
+        &probe_s,
+        r#".text
+.globl probe
+probe:
+    lea marker(%rip), %rsi
+    mov $0xe9, %dx
+next_byte:
+    lodsb
+    test %al, %al
+    jz finished
+    out %al, %dx
+    jmp next_byte
+finished:
+    mov $0xf4, %dx
+    mov $0x21, %eax
+    out %eax, %dx
+    hlt
+marker: .asciz "OXIFLASH_RUST_NTFS_OK"
+"#,
+    )
+    .unwrap();
+    if Command::new("as")
+        .args(["--64", probe_s.to_str().unwrap(), "-o", probe_o.to_str().unwrap()])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+        && Command::new("ld")
+            .args([
+                "-mi386pep",
+                "--subsystem",
+                "10",
+                "--entry",
+                "probe",
+                "--image-base",
+                "0",
+                "-o",
+                bootx64.to_str().unwrap(),
+                probe_o.to_str().unwrap(),
+            ])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    {
+        built_real_efi = true;
+    } else {
+        fs::write(&bootx64, b"EFI_NTFS_DUMMY_OK").unwrap();
+    }
+
+    fs::write(src.join("sources/appraiserres.dll"), b"ORIG_APPRAISER").unwrap();
+    fs::write(src.join("sources/install.wim"), vec![0x5Au8; 256 * 1024]).unwrap();
+    fs::write(wim_src.join("Windows/System32/winload.efi"), vec![0x33u8; 32 * 1024]).unwrap();
+    let cap = Command::new("wimlib-imagex")
+        .args([
+            "capture",
+            wim_src.to_str().unwrap(),
+            src.join("sources/boot.wim").to_str().unwrap(),
+            "Microsoft Windows Setup",
+            "--boot",
+            "--compress=none",
+        ])
+        .output()
+        .unwrap();
+    assert!(cap.status.success(), "{}", String::from_utf8_lossy(&cap.stderr));
+
+    let iso_path = work.join("win_ntfs.iso");
+    let gen = Command::new("genisoimage")
+        .args(["-quiet", "-udf", "-J", "-R", "-V", "WIN11_NTFS", "-o", iso_path.to_str().unwrap(), src.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(gen.status.success(), "{}", String::from_utf8_lossy(&gen.stderr));
+
+    let xml_path = work.join("autounattend.xml");
+    fs::write(&xml_path, b"<unattend>NTFS_WUE_OK</unattend>").unwrap();
+
+    let uefi_img = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/uefi-ntfs.img");
+    assert!(uefi_img.is_file(), "assets/uefi-ntfs.img must exist");
+
+    let disk_bytes = 80 * MIB;
+    let target_path = work.join("usb_ntfs.img");
+    let target = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&target_path)
+        .unwrap();
+    target.set_len(disk_bytes).unwrap();
+
+    let cfg = WriteConfig {
+        verify_mode: VerifyMode::Full,
+        volume_label: "WIN11_NTFS".into(),
+        ..Default::default()
+    };
+    let spec = IsoWriteSpec {
+        scheme: PartitionScheme::Gpt,
+        filesystem: TargetFilesystem::Ntfs,
+        uefi_ntfs_path: Some(uefi_img),
+        wue: Some(WindowsCustomization {
+            unattend_xml_path: xml_path,
+            needs_winpe_boot_wim: true,
+        }),
+        persistence_mib: 0,
+    };
+    let res = write_iso_to_target(
+        target.as_raw_fd(),
+        &iso_path,
+        disk_bytes,
+        &spec,
+        &cfg,
+        || {},
+        |_, _| {},
+    )
+    .expect("write_iso_to_target GPT+NTFS");
+    assert_eq!(res.digest.len(), 64);
+
+    if let Ok(out) = Command::new("/sbin/sfdisk")
+        .args(["--verify", target_path.to_str().unwrap()])
+        .output()
+    {
+        assert!(out.status.success(), "sfdisk: {}", String::from_utf8_lossy(&out.stderr));
+    }
+
+    // Check extracted NTFS partition with ntfsinfo, ntfsfix -n, and 7z.
+    let part_img = work.join("part.ntfs");
+    {
+        let mut src_f = File::open(&target_path).unwrap();
+        src_f.seek(SeekFrom::Start(MIB)).unwrap();
+        let mut buf = vec![0u8; (disk_bytes - 3 * MIB) as usize];
+        src_f.read_exact(&mut buf).unwrap();
+        fs::write(&part_img, &buf).unwrap();
+    }
+    if let Ok(out) = Command::new("ntfsinfo")
+        .args(["-m", "-f", part_img.to_str().unwrap()])
+        .output()
+    {
+        assert!(out.status.success(), "ntfsinfo: {}", String::from_utf8_lossy(&out.stderr));
+    }
+    if let Ok(out) = Command::new("ntfsfix")
+        .args(["-n", part_img.to_str().unwrap()])
+        .output()
+    {
+        assert!(out.status.success(), "ntfsfix: {}", String::from_utf8_lossy(&out.stdout));
+    }
+    let app_out = Command::new("7z")
+        .args(["x", "-so", part_img.to_str().unwrap(), "sources/appraiserres.dll"])
+        .output()
+        .unwrap();
+    assert!(app_out.status.success());
+    assert!(app_out.stdout.is_empty(), "appraiserres.dll must be zeroed");
+
+    let boot_wim = work.join("out_boot.wim");
+    let ext_boot = Command::new("7z")
+        .args(["x", "-y", &format!("-o{}", work.display()), part_img.to_str().unwrap(), "sources/boot.wim"])
+        .output()
+        .unwrap();
+    assert!(ext_boot.status.success());
+    fs::rename(work.join("sources/boot.wim"), &boot_wim).unwrap();
+    let xml_out = Command::new("wimlib-imagex")
+        .args(["extract", boot_wim.to_str().unwrap(), "1", "/Autounattend.xml", "--to-stdout"])
+        .output()
+        .unwrap();
+    assert_eq!(xml_out.stdout, b"<unattend>NTFS_WUE_OK</unattend>");
+
+    // Boot our pure-Rust NTFS + UEFI:NTFS stick directly in QEMU OVMF if installed!
+    let ovmf_code = PathBuf::from("/usr/share/OVMF/OVMF_CODE_4M.fd");
+    let ovmf_vars = PathBuf::from("/usr/share/OVMF/OVMF_VARS_4M.fd");
+    if built_real_efi && ovmf_code.is_file() && ovmf_vars.is_file() {
+        let vars_copy = work.join("vars.fd");
+        fs::copy(&ovmf_vars, &vars_copy).unwrap();
+        let marker = work.join("qemu.marker");
+        let serial = work.join("qemu.serial");
+        if let Ok(status) = Command::new("timeout")
+            .args([
+                "25",
+                "qemu-system-x86_64",
+                "-machine",
+                "q35,accel=tcg",
+                "-m",
+                "192",
+                "-nodefaults",
+                "-display",
+                "none",
+                "-serial",
+                &format!("file:{}", serial.display()),
+                "-nic",
+                "none",
+                "-no-reboot",
+                "-device",
+                "VGA",
+                "-drive",
+                &format!("if=pflash,format=raw,readonly=on,file={}", ovmf_code.display()),
+                "-drive",
+                &format!("if=pflash,format=raw,file={}", vars_copy.display()),
+                "-device",
+                "qemu-xhci",
+                "-drive",
+                &format!("if=none,id=stick,format=raw,readonly=on,file={}", target_path.display()),
+                "-device",
+                "usb-storage,drive=stick,bootindex=1",
+                "-chardev",
+                &format!("file,id=marker,path={}", marker.display()),
+                "-device",
+                "isa-debugcon,iobase=0xe9,chardev=marker",
+                "-device",
+                "isa-debug-exit,iobase=0xf4,iosize=4",
+            ])
+            .status()
+        {
+            assert_eq!(status.code(), Some(67), "QEMU OVMF UEFI:NTFS boot exit status");
+            assert_eq!(fs::read(&marker).unwrap(), b"OXIFLASH_RUST_NTFS_OK");
+        }
+    }
+
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[test]
+fn test_write_iso_to_mbr_syslinux_and_mbr_ntfs() {
+    let work = temp_dir("iso-mbr");
+    let src = work.join("iso_mbr");
+    fs::create_dir_all(src.join("isolinux")).unwrap();
+    fs::create_dir_all(src.join("sources")).unwrap();
+    fs::write(src.join("isolinux/isolinux.bin"), b"ISOLINUX_BIN").unwrap();
+    fs::write(src.join("isolinux/isolinux.cfg"), b"DEFAULT linux\nLABEL linux\n").unwrap();
+    fs::write(src.join("bootmgr"), b"BOOTMGR_BIN").unwrap();
+    fs::write(src.join("sources/boot.wim"), b"BOOT_WIM").unwrap();
+    fs::write(src.join("sources/install.wim"), b"INSTALL_WIM").unwrap();
+
+    let iso_path = work.join("hybrid_mbr.iso");
+    let gen = Command::new("genisoimage")
+        .args(["-quiet", "-J", "-R", "-V", "MBR_TEST", "-o", iso_path.to_str().unwrap(), src.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(gen.status.success(), "{}", String::from_utf8_lossy(&gen.stderr));
+
+    // 1. MBR + FAT32 + Syslinux
+    let disk_bytes = 64 * MIB;
+    let fat_target_path = work.join("mbr_fat32.img");
+    let fat_target = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&fat_target_path)
+        .unwrap();
+    fat_target.set_len(disk_bytes).unwrap();
+
+    let cfg = WriteConfig {
+        verify_mode: VerifyMode::Full,
+        volume_label: "MBR_FAT32".into(),
+        ..Default::default()
+    };
+    let spec_fat = IsoWriteSpec {
+        scheme: PartitionScheme::Mbr,
+        filesystem: TargetFilesystem::Fat32,
+        uefi_ntfs_path: None,
+        wue: None,
+        persistence_mib: 0,
+    };
+    write_iso_to_target(
+        fat_target.as_raw_fd(),
+        &iso_path,
+        disk_bytes,
+        &spec_fat,
+        &cfg,
+        || {},
+        |_, _| {},
+    )
+    .expect("MBR FAT32 Syslinux");
+
+    let mut mbr = [0u8; 512];
+    let mut f_chk = File::open(&fat_target_path).unwrap();
+    f_chk.read_exact(&mut mbr).unwrap();
+    assert_eq!(mbr[446], 0x80, "MBR partition 1 must be active");
+    assert_eq!(mbr[450], 0x0C, "MBR partition 1 type 0x0C FAT32 LBA");
+    assert_eq!(&mbr[510..512], &[0x55, 0xAA]);
+
+    let part_spec = format!("{}@@{}", fat_target_path.display(), MIB);
+    let mtype_sys = Command::new("mtype")
+        .args(["-i", &part_spec, "::/isolinux/syslinux.cfg"])
+        .output()
+        .unwrap();
+    assert!(mtype_sys.status.success());
+    assert_eq!(mtype_sys.stdout, b"DEFAULT linux\nLABEL linux\n");
+    let mdir_sys = Command::new("mdir")
+        .args(["-a", "-i", &part_spec, "::/isolinux"])
+        .output()
+        .unwrap();
+    let mdir_txt = String::from_utf8_lossy(&mdir_sys.stdout).to_ascii_lowercase();
+    assert!(mdir_txt.contains("ldlinux"), "ldlinux.sys/.c32 must be installed: {mdir_txt}");
+
+    // 2. MBR + pure-Rust NTFS (Windows BOOTMGR MBR)
+    let ntfs_target_path = work.join("mbr_ntfs.img");
+    let ntfs_target = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&ntfs_target_path)
+        .unwrap();
+    ntfs_target.set_len(disk_bytes).unwrap();
+    let spec_ntfs = IsoWriteSpec {
+        scheme: PartitionScheme::Mbr,
+        filesystem: TargetFilesystem::Ntfs,
+        uefi_ntfs_path: None,
+        wue: None,
+        persistence_mib: 0,
+    };
+    write_iso_to_target(
+        ntfs_target.as_raw_fd(),
+        &iso_path,
+        disk_bytes,
+        &spec_ntfs,
+        &cfg,
+        || {},
+        |_, _| {},
+    )
+    .expect("MBR NTFS");
+
+    let mut mbr_ntfs = [0u8; 512];
+    File::open(&ntfs_target_path).unwrap().read_exact(&mut mbr_ntfs).unwrap();
+    assert_eq!(mbr_ntfs[446], 0x80);
+    assert_eq!(mbr_ntfs[450], 0x07, "MBR partition 1 type 0x07 NTFS");
+    assert_eq!(&mbr_ntfs[510..512], &[0x55, 0xAA]);
+
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[test]
+fn test_live_persistence_and_grub_mbr_qemu_seabios_boot() {
+    let have_tools = ["genisoimage", "grub-mkimage", "/sbin/mkfs.ext4", "/sbin/sfdisk"]
+        .iter()
+        .all(|t| Path::new(t).exists() || which_exists(t));
+    if !have_tools {
+        return;
+    }
+
+    let work = temp_dir("grub-persist");
+    let iso_root = work.join("iso");
+    fs::create_dir_all(iso_root.join("boot/grub")).unwrap();
+    fs::create_dir_all(iso_root.join("casper")).unwrap();
+    fs::write(iso_root.join("casper/vmlinuz"), b"KERNEL").unwrap();
+    fs::write(
+        iso_root.join("boot/grub/grub.cfg"),
+        "serial --unit=0 --speed=115200\nterminal_output serial\necho OXIFLASH_GRUB_BIOS_OK\n# menuentry dummy\nlinux /casper/vmlinuz boot=casper quiet splash --\nhalt\n",
+    )
+    .unwrap();
+
+    let iso_path = work.join("grub_casper.iso");
+    let gen = Command::new("genisoimage")
+        .args(["-quiet", "-J", "-R", "-V", "MINT_LIVE", "-o"])
+        .arg(&iso_path)
+        .arg(&iso_root)
+        .output()
+        .unwrap();
+    assert!(gen.status.success());
+
+    let disk_bytes = 96 * MIB;
+    let target_path = work.join("usb_grub_persist.img");
+    let target = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&target_path)
+        .unwrap();
+    target.set_len(disk_bytes).unwrap();
+
+    let cfg = WriteConfig {
+        verify_mode: VerifyMode::Full,
+        volume_label: "MINT_LIVE".into(),
+        ..Default::default()
+    };
+    let spec = IsoWriteSpec {
+        scheme: PartitionScheme::Mbr,
+        filesystem: TargetFilesystem::Fat32,
+        uefi_ntfs_path: None,
+        wue: None,
+        persistence_mib: 32,
+    };
+    write_iso_to_target(
+        target.as_raw_fd(),
+        &iso_path,
+        disk_bytes,
+        &spec,
+        &cfg,
+        || {},
+        |_, _| {},
+    )
+    .expect("GRUB MBR + Persistence");
+
+    let mut mbr = [0u8; 512];
+    File::open(&target_path).unwrap().read_exact(&mut mbr).unwrap();
+    assert_eq!(mbr[446], 0x80, "partition 1 active");
+    assert_eq!(mbr[450], 0x0C, "partition 1 FAT32");
+    assert_eq!(mbr[462], 0x00, "partition 2 inactive");
+    assert_eq!(mbr[466], 0x83, "partition 2 ext4 persistence");
+
+    let part_spec = format!("{}@@{}", target_path.display(), MIB);
+    let mtype = Command::new("mtype")
+        .args(["-i", &part_spec, "::/boot/grub/grub.cfg"])
+        .output()
+        .unwrap();
+    assert!(mtype.status.success());
+    let cfg_txt = String::from_utf8_lossy(&mtype.stdout);
+    assert!(
+        cfg_txt.contains("boot=casper quiet splash persistent --"),
+        "persistent flag missing: {cfg_txt}"
+    );
+
+    if which_exists("qemu-system-x86_64") {
+        let serial_log = work.join("seabios_serial.log");
+        let qout = Command::new("timeout")
+            .args([
+                "12",
+                "qemu-system-x86_64",
+                "-machine",
+                "pc",
+                "-m",
+                "128",
+                "-nodefaults",
+                "-display",
+                "none",
+                "-nic",
+                "none",
+                "-no-reboot",
+                "-serial",
+                &format!("file:{}", serial_log.display()),
+                "-drive",
+                &format!("if=ide,index=0,media=disk,format=raw,snapshot=on,file={}", target_path.display()),
+            ])
+            .output()
+            .unwrap();
+        let serial_txt = fs::read_to_string(&serial_log).unwrap_or_default();
+        assert!(
+            serial_txt.contains("OXIFLASH_GRUB_BIOS_OK"),
+            "GRUB SeaBIOS serial missing marker (rc={:?}): {serial_txt}",
+            qout.status.code()
+        );
+    }
+
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[test]
+fn test_write_raw_fd_stream_with_unknown_and_exact_size() {
+    use oxiflash_core::writer::write_raw_fd_stream;
+    use std::os::unix::io::IntoRawFd;
+
+    let work = temp_dir("raw-stream");
+    let src_path = work.join("src.img");
+    let mut payload = vec![0xA5u8; 3 * MIB as usize];
+    payload[510] = 0x55;
+    payload[511] = 0xAA;
+    fs::write(&src_path, &payload).unwrap();
+
+    let dst_path = work.join("dst.img");
+    let dst = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&dst_path)
+        .unwrap();
+    dst.set_len(4 * MIB).unwrap();
+
+    let src_fd = File::open(&src_path).unwrap().into_raw_fd();
+    let cfg = WriteConfig {
+        verify_mode: VerifyMode::Full,
+        force_direct_regular: true,
+        ..Default::default()
+    };
+    let res = write_raw_fd_stream(
+        dst.as_raw_fd(),
+        src_fd,
+        None,
+        4 * MIB,
+        &cfg,
+        || {},
+        |_, _| {},
+    )
+    .expect("streaming fd raw write");
+    assert_eq!(res.bytes_written, 3 * MIB);
+    let mut actual = vec![0u8; 3 * MIB as usize];
+    File::open(&dst_path).unwrap().read_exact(&mut actual).unwrap();
+    assert_eq!(actual, payload);
+    let _ = fs::remove_dir_all(&work);
+}
+
+fn which_exists(cmd: &str) -> bool {
+    Command::new("which")
+        .arg(cmd)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
 }

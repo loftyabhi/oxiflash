@@ -1,6 +1,6 @@
 # OxiFlash Roadmap & Project Status
 
-OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxiflash`). Status as of **10 December 2026 (`v0.2.0`)**.
+OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxiflash`). Status as of **10 December 2026 (`v0.3.0`)**.
 
 ## Product Promise
 
@@ -8,6 +8,16 @@ OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxif
 - **Feel:** Native Rust `O_DIRECT` throughput, honest 15-second moving-rate telemetry (zero page-cache illusions), live log window, and clean defaults.
 - **Ease:** Select USB drive, select ISO/IMG, choose options (plus Windows 11 bypasses if desired), click **START**.
 - **Trust:** Never touches internal disks or system mounts, revalidates kernel block identity (`MAJ:MIN`, `DISK-SEQ`, size, sector size, serial) inside the Rust writer before sector 0, and verifies written bytes before publishing partition tables.
+
+## Shipped in v0.3.0
+
+- **Pure-Rust Streaming NTFS 3.1 (`ntfs.rs`) + `GPT UEFI:NTFS`:** Streams Windows and UEFI ISOs directly to NTFS (`0.0 MiB` staging, `24.1 MiB` RSS vs `11.1 GiB` Python staging), verified against `ntfsinfo`, `ntfsfix -n`, `7z`, and QEMU OVMF Secure Boot Windows 11 Setup.
+- **Legacy BIOS (`MBR` + Syslinux / GRUB `i386-pc` / Windows `BOOTMGR`):** Pure-Rust MBR + VBR boot record tables (`bootrecords.rs`), unprivileged `syslinux -i -d /<dir>`, relocatable `grub-mkimage` post-MBR gap bootloader, and Windows `BOOTMGR` FAT32/NTFS support.
+- **Linux Live Persistence (`casper` `writable` / Debian `persistence`):** Ext4 partition creation over `/proc/self/fd` with automatic `persistent`/`persistence` kernel cmdline injection in `grub.cfg` and `isolinux`/`syslinux` configs + GTK size slider.
+- **Compressed & Virtual Images:** Streaming pipe/limit writes for `.img.gz`, `.img.xz`, `.img.zst`, `.zip`, and fixed `.vhd` without temporary disk extraction.
+- **Multi-pass `O_DIRECT` Bad-Block Check (`badblocks.rs`):** Optional 1–4 pass destructive write/readback sector check (`0x55`, `0xaa`, `0xff`, `0x00`) wired into the GTK 3 advanced format options.
+- **Internationalization (`gettext`) & Language Switcher:** `en`, `es`, `fr`, `de`, `hi` `.po`/`.mo` locale catalogs with Settings persistence.
+- **Source SHA-256 Pre-Check & Mode Labels:** Optional publisher SHA-256 check prior to opening the USB and **Written** vs **Verified** status distinctions.
 
 ## Shipped in v0.2.0
 
@@ -24,18 +34,11 @@ OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxif
 
 See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for recorded timings and evidence artifacts.
 
-## Open Follow-ups for v0.2.x & Phase 3
+## Open Follow-ups & Next Milestones
 
-### Short-Term Polish (`v0.2.1`)
-- Verify the published installer on a fresh Ubuntu 24.04 desktop. The Mint 22.3 live desktop passed installation, menu launch and a fully verified write to a virtual USB through UDisks2. [Mint package test](docs/BENCHMARKS.md#published-package-on-a-clean-mint-desktop)
-- Extend hotplug coverage to physical USB controllers. On Mint 22.3 in QEMU, attaching another USB preserved the selected target and removing the selected USB cleared the selection and disabled Start.
-- Populated `gettext` locale catalogs (`.po`/`.mo`) and Language switcher wiring.
-
-### Phase 3: Feature Parity
-- **Pure-Rust NTFS + `UEFI:NTFS` writer:** Move NTFS formatting/streaming into `oxiflash-core` so large Windows/UEFI ISOs skip temporary disk staging too.
-- **Legacy BIOS (`MBR` + Syslinux / GRUB):** Support non-UEFI BIOS booting for older PCs.
-- **Linux Live Persistence:** `casper-rw` / `writable` (Ubuntu/Mint) and Debian `persistence` partition creation.
-- **Compressed & Virtual Images:** Streaming decompression for `.img.gz`, `.img.xz`, `.img.zst`, `.zip`, and `VHD`/`VHDX`, plus a bad-block check option.
+### Short-Term Polish
+- Verify the `v0.3.0` installer on a fresh Ubuntu 24.04 desktop. (`v0.2.0` passed fresh Linux Mint 22.3 Cinnamon live VM install, desktop launch, and virtual USB write/verification. [Mint package test](docs/BENCHMARKS.md#published-package-on-a-clean-mint-desktop))
+- Extend hotplug coverage to physical USB controllers and expand community translations in `locale/`.
 
 ### Phase 4: Long Tail
-- Windows To Go, FreeDOS / format-only mode, 4K native-sector drives (`4Kn`), `arm64` `.deb` builds, and Flatpak / AppImage / AUR distribution.
+- Dynamic/differencing VHDX/QCOW2, Windows To Go, FreeDOS / format-only mode, 4K native-sector drives (`4Kn`), `arm64` `.deb` builds, and Flatpak / AppImage / AUR distribution.

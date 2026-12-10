@@ -31,6 +31,11 @@ install -Dm644 "$repo/packaging/copyright" "$stage/usr/share/doc/oxiflash/copyri
 install -Dm644 "$repo/LICENSE" "$stage/usr/share/doc/oxiflash/LICENSE"
 install -Dm644 "$repo/README.md" "$stage/usr/share/doc/oxiflash/README.md"
 install -Dm644 "$repo/CHANGELOG.md" "$stage/usr/share/doc/oxiflash/CHANGELOG.md"
+for mo in "$repo/locale/"*/LC_MESSAGES/oxiflash.mo; do
+    [ -f "$mo" ] || continue
+    lang=$(basename -- "$(dirname -- "$(dirname -- "$mo")")")
+    install -Dm644 "$mo" "$stage/usr/share/locale/$lang/LC_MESSAGES/oxiflash.mo"
+done
 chmod 755 "$stage"
 
 dpkg-deb --root-owner-group --build "$stage" "$out/"

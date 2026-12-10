@@ -14,13 +14,15 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::thread;
 use std::time::Instant;
 
+use oxiflash_core::badblocks::{run_bad_blocks, BadBlockConfig};
 use oxiflash_core::devices::{scan, verify_opened_block_fd, Device};
 use oxiflash_core::gpt::MIB;
 use oxiflash_core::pipeline::{CancelToken, PipelineResult, VerifyMode, WriteError};
 use oxiflash_core::sha256::{hash_subchunks_parallel, to_hex, Sha256};
 use oxiflash_core::writer::{
-    write_iso_to_gpt_fat32, write_raw_image, write_tree_to_gpt_fat32, WindowsCustomization,
-    WriteConfig,
+    write_iso_to_target, write_raw_fd_stream, write_raw_image, write_raw_image_with_limit,
+    write_tree_to_gpt_fat32, IsoWriteSpec, PartitionScheme, RawSourceSpec, TargetFilesystem,
+    WindowsCustomization, WriteConfig,
 };
 
 const SIGINT: i32 = 2;
@@ -96,20 +98,56 @@ fn parse_fingerprint(s: &str) -> (u64, u64, i64, i64) {
     (dev, ino, size, mtime)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CliOp {
+    Raw,
+    Iso,
+    BadBlocks,
+}
+
+fn parse_scheme(arg: &str) -> PartitionScheme {
+    match arg.to_ascii_lowercase().as_str() {
+        "gpt" => PartitionScheme::Gpt,
+        "mbr" => PartitionScheme::Mbr,
+        other => {
+            eprintln!("ERROR Unknown scheme '{other}', expected gpt|mbr");
+            std::process::exit(2);
+        }
+    }
+}
+
+fn parse_fs(arg: &str) -> TargetFilesystem {
+    match arg.to_ascii_lowercase().as_str() {
+        "fat32" => TargetFilesystem::Fat32,
+        "ntfs" => TargetFilesystem::Ntfs,
+        other => {
+            eprintln!("ERROR Unknown filesystem '{other}', expected fat32|ntfs");
+            std::process::exit(2);
+        }
+    }
+}
+
 struct WriteCliArgs {
     target_fd: RawFd,
-    source: PathBuf,
+    source: Option<PathBuf>,
+    source_fd: Option<RawFd>,
+    source_bytes: Option<u64>,
     disk_bytes: u64,
     expected_identity: Option<String>,
     serial: String,
     model: String,
     expected_fingerprint: Option<(u64, u64, i64, i64)>,
     verify_mode: VerifyMode,
+    scheme: PartitionScheme,
+    filesystem: TargetFilesystem,
+    uefi_ntfs: Option<PathBuf>,
     label: String,
     spc: Option<u8>,
     autounattend: Option<PathBuf>,
     winpe_bypass: bool,
     force_direct: bool,
+    passes: u8,
+    persistence_mib: u64,
 }
 
 fn require_val(args: &[String], idx: &mut usize, flag: &str) -> String {
@@ -120,37 +158,51 @@ fn require_val(args: &[String], idx: &mut usize, flag: &str) -> String {
     })
 }
 
-fn parse_write_cli(args: &[String]) -> WriteCliArgs {
+fn parse_write_cli(args: &[String], require_source: bool) -> WriteCliArgs {
     let mut target_fd: Option<RawFd> = None;
     let mut source: Option<PathBuf> = None;
+    let mut source_fd: Option<RawFd> = None;
+    let mut source_bytes: Option<u64> = None;
     let mut disk_bytes: Option<u64> = None;
     let mut expected_identity = None;
     let mut serial = String::new();
     let mut model = String::new();
     let mut expected_fingerprint = None;
     let mut verify_mode = VerifyMode::Fast;
+    let mut scheme = PartitionScheme::Gpt;
+    let mut filesystem = TargetFilesystem::Fat32;
+    let mut uefi_ntfs = None;
     let mut label = "OXIFLASH".to_string();
     let mut spc = None;
     let mut autounattend = None;
     let mut winpe_bypass = false;
     let mut force_direct = false;
+    let mut passes: u8 = 1;
+    let mut persistence_mib: u64 = 0;
 
     let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
             "--target-fd" => target_fd = Some(require_val(args, &mut i, "--target-fd").parse().expect("valid fd")),
             "--source" => source = Some(PathBuf::from(require_val(args, &mut i, "--source"))),
+            "--source-fd" => source_fd = Some(require_val(args, &mut i, "--source-fd").parse().expect("valid source-fd")),
+            "--source-bytes" => source_bytes = Some(require_val(args, &mut i, "--source-bytes").parse().expect("valid source-bytes")),
             "--disk-bytes" => disk_bytes = Some(require_val(args, &mut i, "--disk-bytes").parse().expect("valid disk-bytes")),
             "--expected-identity" => expected_identity = Some(require_val(args, &mut i, "--expected-identity")),
             "--serial" => serial = require_val(args, &mut i, "--serial"),
             "--model" => model = require_val(args, &mut i, "--model"),
             "--expected-fingerprint" => expected_fingerprint = Some(parse_fingerprint(&require_val(args, &mut i, "--expected-fingerprint"))),
             "--verify" => verify_mode = parse_verify(&require_val(args, &mut i, "--verify")),
+            "--scheme" => scheme = parse_scheme(&require_val(args, &mut i, "--scheme")),
+            "--fs" => filesystem = parse_fs(&require_val(args, &mut i, "--fs")),
+            "--uefi-ntfs" => uefi_ntfs = Some(PathBuf::from(require_val(args, &mut i, "--uefi-ntfs"))),
             "--label" => label = require_val(args, &mut i, "--label"),
             "--spc" => spc = Some(require_val(args, &mut i, "--spc").parse().expect("valid spc")),
             "--autounattend" => autounattend = Some(PathBuf::from(require_val(args, &mut i, "--autounattend"))),
             "--winpe-bypass" => winpe_bypass = true,
             "--force-direct" => force_direct = true,
+            "--passes" => passes = require_val(args, &mut i, "--passes").parse().expect("valid passes"),
+            "--persistence-mib" => persistence_mib = require_val(args, &mut i, "--persistence-mib").parse().expect("valid persistence-mib"),
             other => {
                 eprintln!("ERROR Unknown option: {other}");
                 std::process::exit(2);
@@ -167,28 +219,35 @@ fn parse_write_cli(args: &[String]) -> WriteCliArgs {
         eprintln!("ERROR Refusing stdio fd {fd}");
         std::process::exit(2);
     }
-    let src = source.unwrap_or_else(|| {
-        eprintln!("ERROR --source is required");
+    if require_source && source.is_none() && source_fd.is_none() {
+        eprintln!("ERROR --source or --source-fd is required");
         std::process::exit(2);
-    });
+    }
     let bytes = disk_bytes.unwrap_or_else(|| {
         eprintln!("ERROR --disk-bytes is required");
         std::process::exit(2);
     });
     WriteCliArgs {
         target_fd: fd,
-        source: src,
+        source,
+        source_fd,
+        source_bytes,
         disk_bytes: bytes,
         expected_identity,
         serial,
         model,
         expected_fingerprint,
         verify_mode,
+        scheme,
+        filesystem,
+        uefi_ntfs,
         label,
         spc,
         autounattend,
         winpe_bypass,
         force_direct,
+        passes,
+        persistence_mib,
     }
 }
 
@@ -242,20 +301,13 @@ fn finish_write_result(res: Result<PipelineResult, WriteError>) -> ! {
     }
 }
 
-fn run_write_command(raw_mode: bool, args: &[String]) -> ! {
-    let cli = parse_write_cli(args);
+fn run_write_command(op: CliOp, args: &[String]) -> ! {
+    let cli = parse_write_cli(args, op != CliOp::BadBlocks);
     verify_cli_target_if_required(&cli);
 
     let cancel = CancelToken::new();
     install_signal_cancel(cancel.clone());
 
-    let cfg = WriteConfig {
-        verify_mode: cli.verify_mode,
-        cancel,
-        force_direct_regular: cli.force_direct,
-        volume_label: cli.label,
-        sectors_per_cluster: cli.spc,
-    };
     let on_first = || emit_line("FIRST_WRITE");
     let on_prog = |msg: &str, frac: Option<f64>| {
         let clean = msg.replace(['\r', '\n'], " ");
@@ -265,30 +317,104 @@ fn run_write_command(raw_mode: bool, args: &[String]) -> ! {
         }
     };
 
-    let res = if raw_mode {
-        write_raw_image(
-            cli.target_fd,
-            &cli.source,
-            cli.disk_bytes,
-            cli.expected_fingerprint,
-            &cfg,
-            on_first,
-            on_prog,
-        )
-    } else {
-        let wue = cli.autounattend.map(|path| WindowsCustomization {
-            unattend_xml_path: path,
-            needs_winpe_boot_wim: cli.winpe_bypass,
-        });
-        write_iso_to_gpt_fat32(
-            cli.target_fd,
-            &cli.source,
-            cli.disk_bytes,
-            &cfg,
-            wue.as_ref(),
-            on_first,
-            on_prog,
-        )
+    if op == CliOp::BadBlocks {
+        let bcfg = BadBlockConfig {
+            passes: cli.passes,
+            cancel,
+            force_direct_regular: cli.force_direct,
+        };
+        match run_bad_blocks(cli.target_fd, cli.disk_bytes, &bcfg, on_first, on_prog) {
+            Ok(r) => {
+                emit_line(&format!(
+                    "BADBLOCKS_RESULT {} {} {} {:.3} {:.2} {:.2} {}",
+                    r.passes, r.bytes_tested, r.bad_sectors, r.duration_s, r.write_mbps, r.verify_mbps, u8::from(r.direct_io)
+                ));
+                std::process::exit(0);
+            }
+            Err(WriteError::Cancelled) => {
+                emit_line("CANCELLED");
+                std::process::exit(130);
+            }
+            Err(e) => {
+                eprintln!("ERROR {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+
+    let cfg = WriteConfig {
+        verify_mode: cli.verify_mode,
+        cancel,
+        force_direct_regular: cli.force_direct,
+        volume_label: cli.label,
+        sectors_per_cluster: cli.spc,
+    };
+
+    let res = match op {
+        CliOp::Raw => {
+            if let Some(src_fd) = cli.source_fd {
+                write_raw_fd_stream(
+                    cli.target_fd,
+                    src_fd,
+                    cli.source_bytes,
+                    cli.disk_bytes,
+                    &cfg,
+                    on_first,
+                    on_prog,
+                )
+            } else {
+                let src = cli.source.expect("source path validated");
+                if cli.source_bytes.is_some() {
+                    let rspec = RawSourceSpec {
+                        path: &src,
+                        fingerprint: cli.expected_fingerprint,
+                        byte_limit: cli.source_bytes,
+                    };
+                    write_raw_image_with_limit(
+                        cli.target_fd,
+                        &rspec,
+                        cli.disk_bytes,
+                        &cfg,
+                        on_first,
+                        on_prog,
+                    )
+                } else {
+                    write_raw_image(
+                        cli.target_fd,
+                        &src,
+                        cli.disk_bytes,
+                        cli.expected_fingerprint,
+                        &cfg,
+                        on_first,
+                        on_prog,
+                    )
+                }
+            }
+        }
+        CliOp::Iso => {
+            let src = cli.source.expect("source path validated");
+            let wue = cli.autounattend.map(|path| WindowsCustomization {
+                unattend_xml_path: path,
+                needs_winpe_boot_wim: cli.winpe_bypass,
+            });
+            let spec = IsoWriteSpec {
+                scheme: cli.scheme,
+                filesystem: cli.filesystem,
+                uefi_ntfs_path: cli.uefi_ntfs,
+                wue,
+                persistence_mib: cli.persistence_mib,
+            };
+            write_iso_to_target(
+                cli.target_fd,
+                &src,
+                cli.disk_bytes,
+                &spec,
+                &cfg,
+                on_first,
+                on_prog,
+            )
+        }
+        CliOp::BadBlocks => unreachable!(),
     };
     finish_write_result(res);
 }
@@ -297,14 +423,15 @@ fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
         eprintln!(
-            "Usage:\n  oxiflash-core --list [--include-fixed]\n  oxiflash-core --write-raw --target-fd <fd> --source <path> --disk-bytes <n> ...\n  oxiflash-core --write-iso-fat32 --target-fd <fd> --source <iso> --disk-bytes <n> ...\n  oxiflash-core --bench-sha256 <size_mib>\n  oxiflash-core --bench-raw <src_img> <target_file> [fast|full|off]\n  oxiflash-core --bench-tree <src_dir> <target_file> <size_mib> [fast|full|off]"
+            "Usage:\n  oxiflash-core --list [--include-fixed]\n  oxiflash-core --write-raw --target-fd <fd> --source <path> --disk-bytes <n> ...\n  oxiflash-core --write-iso --target-fd <fd> --source <iso> --disk-bytes <n> [--scheme gpt|mbr] [--fs fat32|ntfs] [--uefi-ntfs <img_path>] ...\n  oxiflash-core --bad-blocks --target-fd <fd> --disk-bytes <n> [--passes 1..4] ...\n  oxiflash-core --bench-sha256 <size_mib>\n  oxiflash-core --bench-raw <src_img> <target_file> [fast|full|off]\n  oxiflash-core --bench-tree <src_dir> <target_file> <size_mib> [fast|full|off]"
         );
         std::process::exit(2);
     }
 
     match args[1].as_str() {
-        "--write-raw" => run_write_command(true, &args[2..]),
-        "--write-iso-fat32" => run_write_command(false, &args[2..]),
+        "--write-raw" => run_write_command(CliOp::Raw, &args[2..]),
+        "--write-iso" | "--write-iso-fat32" => run_write_command(CliOp::Iso, &args[2..]),
+        "--bad-blocks" => run_write_command(CliOp::BadBlocks, &args[2..]),
         "--list" => {
             let include_fixed = args.iter().any(|a| a == "--include-fixed");
             match scan(include_fixed) {

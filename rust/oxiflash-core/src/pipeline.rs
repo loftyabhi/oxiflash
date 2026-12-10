@@ -276,13 +276,15 @@ pub fn execute_pipeline<P: ChunkProducer>(
             free_ref.push(Some(chunk.buf));
 
             let bps = rate.update(bytes_written);
-            let frac = if total_bytes > 0 {
-                (bytes_written as f64 / total_bytes as f64).min(1.0)
+            if total_bytes > 0 {
+                let frac = (bytes_written as f64 / total_bytes as f64).min(1.0);
+                let msg = format!("Writing {}% ({:.1} MB/s)", (frac * 100.0) as u32, bps / (1024.0 * 1024.0));
+                on_progress(&msg, Some(frac));
             } else {
-                1.0
-            };
-            let msg = format!("Writing {}% ({:.1} MB/s)", (frac * 100.0) as u32, bps / (1024.0 * 1024.0));
-            on_progress(&msg, Some(frac));
+                let mib_done = bytes_written as f64 / (1024.0 * 1024.0);
+                let msg = format!("Writing {mib_done:.1} MiB ({:.1} MB/s)", bps / (1024.0 * 1024.0));
+                on_progress(&msg, None);
+            }
         }
 
         if let Err(e) = reader_handle.join().unwrap() {

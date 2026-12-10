@@ -14,9 +14,9 @@ from threading import Event, Thread
 from oxiflash import __app_name__, __version__
 from oxiflash.checksums import checked_source, compute_checksums, load_sha256, normalize_sha256
 from oxiflash.devices import cluster_sizes, current_target, format_cluster_label, scan
-from oxiflash.i18n import _
+from oxiflash.i18n import SUPPORTED_LANGUAGES, _, load_saved_language, save_language, set_language
 from oxiflash.images import inspect_image, sanitize_label
-from oxiflash.rust_backend import run_rust_write, supports_rust_write
+from oxiflash.rust_backend import run_bad_blocks, run_rust_write, supports_rust_write
 from oxiflash.writer import Cancelled, MIB, checkpoint, open_target, stage, write_and_verify, write_raw
 from oxiflash.wue import WindowsOptions, sanitize_username
 
@@ -120,6 +120,17 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
     scheme_grid.attach(targets, 1, 1, 1, 1)
     root.pack_start(scheme_grid, False, False, 0)
 
+    persist_row = Gtk.Box(spacing=8)
+    persist_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 128)
+    persist_scale.set_draw_value(False)
+    persist_scale.set_hexpand(True)
+    persist_scale.set_sensitive(False)
+    persist_val = Gtk.Label(label=_("0 MB"), width_chars=9, xalign=1)
+    persist_row.pack_start(persist_scale, True, True, 0)
+    persist_row.pack_start(persist_val, False, False, 0)
+    root.pack_start(field_label(_("Persistent _partition size"), persist_scale), False, False, 0)
+    root.pack_start(persist_row, False, False, 0)
+
     adv_drive = Gtk.Expander(label=_("Show advanced drive properties"))
     adv_drive_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
     adv_drive_box.set_margin_start(12)
@@ -157,6 +168,16 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
     verify_combo.append("off", _("Verification: Flush only (No readback)"))
     verify_combo.set_active_id(default_verify if default_verify in ("full", "fast", "off") else "full")
     adv_fmt_box.pack_start(verify_combo, False, False, 0)
+    badblocks_check = Gtk.CheckButton(label=_("Check device for bad blocks"))
+    badblocks_passes = Gtk.ComboBoxText()
+    for p_num, p_label in (("1", _("1 pass")), ("2", _("2 passes")), ("3", _("3 passes")), ("4", _("4 passes"))):
+        badblocks_passes.append(p_num, p_label)
+    badblocks_passes.set_active_id("1")
+    badblocks_passes.set_sensitive(False)
+    badblocks_row = Gtk.Box(spacing=6)
+    badblocks_row.pack_start(badblocks_check, True, True, 0)
+    badblocks_row.pack_start(badblocks_passes, False, False, 0)
+    adv_fmt_box.pack_start(badblocks_row, False, False, 0)
     expected_hash = Gtk.Entry()
     expected_hash.set_placeholder_text(_("Optional publisher SHA-256"))
     expected_hash.set_tooltip_text(_("Checks a private copy of the image before opening the USB. Requires temporary space equal to the image size."))
@@ -340,12 +361,26 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         def on_reset(*_args):
             chooser.set_filename(tempfile.gettempdir())
 
+        lang_lbl = Gtk.Label(label=_("Interface language (full window updates on restart):"), xalign=0)
+        lang_combo = Gtk.ComboBoxText()
+        for code, name in SUPPORTED_LANGUAGES:
+            lang_combo.append(code, name)
+        current_lang = load_saved_language()
+        lang_combo.set_active_id(current_lang)
+        box.pack_start(lang_lbl, False, False, 0)
+        box.pack_start(lang_combo, False, False, 0)
+
         reset_btn.connect("clicked", on_reset)
         dlg.show_all()
         if dlg.run() == Gtk.ResponseType.OK:
             chosen = chooser.get_filename()
             staging_dir_override = None if chosen == tempfile.gettempdir() else chosen
             append_log(f"Temporary directory set to {staging_dir_override or tempfile.gettempdir()}")
+            new_lang = lang_combo.get_active_id() or "system"
+            if new_lang != current_lang:
+                save_language(new_lang)
+                set_language(new_lang)
+                append_log(f"Language preference saved: {new_lang}")
         dlg.destroy()
 
     def open_checksum_dialog(*_args):
@@ -430,14 +465,16 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         filesystem = filesystems.get_active_id()
         raw = bool(image and image.raw and mode == "DD image")
         can_write = bool(image and mode and image.can_write(mode, filesystem, scheme or "GPT"))
+        persist_mib = int(persist_scale.get_value()) if persist_scale.get_sensitive() else 0
 
         fits = False
         if selected and image:
             margin = 3 if filesystem == "NTFS" else 2
+            needed = max(image.bytes, 64 * MIB) + persist_mib * MIB
             fits = (
                 image.bytes <= selected.size
                 if raw
-                else (selected.size // MIB - margin) * MIB >= max(image.bytes, 64 * MIB)
+                else (selected.size // MIB - margin) * MIB >= needed
             )
         eligible = selected and selected.sector_size == 512 and fits and can_write
         checksum_error = None
@@ -474,6 +511,36 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
             parts.append(checksum_error)
         preview.set_text("\n".join(parts))
 
+    def _format_persist_label(mib_val):
+        if mib_val <= 0:
+            return _("0 MB")
+        if mib_val >= 1024:
+            return f"{mib_val / 1024:.1f} GB"
+        return f"{int(mib_val)} MB"
+
+    def update_persistence_bounds():
+        selected = records.get(combo.get_active_id())
+        mode = modes.get_active_id()
+        enabled = bool(image and image.persistence and mode == "ISO extraction" and selected)
+        if not enabled:
+            persist_scale.set_range(0, 1)
+            persist_scale.set_value(0)
+            persist_scale.set_sensitive(False)
+            persist_val.set_text(_("0 MB"))
+            return
+        max_mib = max(0, (selected.size // MIB) - max(64, (image.bytes + MIB - 1) // MIB) - 16)
+        cur = min(int(persist_scale.get_value()), max_mib)
+        persist_scale.set_range(0, max(1, max_mib))
+        persist_scale.set_increments(64, 512)
+        persist_scale.set_value(cur)
+        persist_scale.set_sensitive(cancel is None and max_mib >= 64)
+        persist_val.set_text(_format_persist_label(cur))
+
+    def on_persistence_changed(*_args):
+        persist_val.set_text(_format_persist_label(int(persist_scale.get_value())))
+        if not updating_controls:
+            update_preview()
+
     def update_clusters(*_args):
         nonlocal updating_controls
         updating_controls = True
@@ -494,6 +561,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
             clusters.set_active_id("default")
             clusters.set_sensitive(cancel is None and len(allowed) > 1)
         finally:
+            update_persistence_bounds()
             updating_controls = False
             update_preview()
 
@@ -615,6 +683,9 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         clusters.remove_all()
         clusters.set_sensitive(False)
         vol_entry.set_sensitive(False)
+        persist_scale.set_value(0)
+        persist_scale.set_sensitive(False)
+        persist_val.set_text(_("0 MB"))
         start.set_sensitive(False)
         preview.set_text(_("Scanning boot image…"))
         progress_bar.set_text(_("Scanning image…"))
@@ -638,10 +709,10 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         )
         dlg.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Open"), Gtk.ResponseType.ACCEPT)
         flt = Gtk.FileFilter()
-        flt.set_name(_("ISO and raw disk images (*.iso, *.img, *.dd)"))
+        flt.set_name(_("Boot images (*.iso, *.img, *.dd, *.vhd, *.gz, *.xz, *.zst, *.zip)"))
         flt.add_custom(
             Gtk.FileFilterFlags.FILENAME,
-            lambda info, _: Path(info.filename).suffix.lower() in (".iso", ".img", ".dd"),
+            lambda info, _: Path(info.filename).suffix.lower() in (".iso", ".img", ".dd", ".vhd", ".gz", ".xz", ".zst", ".zip"),
             None,
         )
         dlg.add_filter(flt)
@@ -684,8 +755,9 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         nonlocal cancel, dirty_write
         cancel = None
         dirty_write = False
-        for widget in (select_btn, fixed, refresh, verify_combo, settings_btn):
+        for widget in (select_btn, fixed, refresh, verify_combo, badblocks_check, settings_btn):
             widget.set_sensitive(True)
+        badblocks_passes.set_sensitive(badblocks_check.get_active())
         if image:
             hash_row.set_sensitive(True)
             hash_btn.set_sensitive(True)
@@ -694,6 +766,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
             targets.set_sensitive(len(image.target_systems(modes.get_active_id(), schemes.get_active_id())) > 1)
             filesystems.set_sensitive(len(image.filesystems(modes.get_active_id())) > 1)
             vol_entry.set_sensitive(modes.get_active_id() != "DD image")
+        update_persistence_bounds()
         close_btn.set_label(_("CLOSE"))
         close_btn.set_sensitive(True)
         reload()
@@ -717,6 +790,9 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         vol_label = sanitize_label(vol_entry.get_text(), filesystem)
         cluster_bytes = selected_cluster_bytes()
         verify_mode = verify_combo.get_active_id() or "full"
+        check_bad_blocks = badblocks_check.get_active()
+        bb_passes = int(badblocks_passes.get_active_id() or "1")
+        persistence_mib = int(persist_scale.get_value()) if persist_scale.get_sensitive() else 0
 
         win_options = None
         if report.windows and not raw:
@@ -771,12 +847,22 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
             text=_("WARNING: ALL DATA ON DEVICE '{}' WILL BE DESTROYED.").format(device.label),
         )
         serial = f"\nSerial: {device.serial}" if device.serial else ""
-        target_desc = _("Direct disk image (DD)") if raw else f"GPT / {filesystem} (Label: {vol_label})"
+        target_desc = (
+            _("Direct disk image (DD)")
+            if raw
+            else f"{scheme} / {filesystem} (Label: {vol_label}"
+            + (f", Persistence: {persistence_mib} MiB)" if persistence_mib > 0 else ")")
+        )
         check_desc = f"Expected source SHA-256: {expected}\n" if expected else ""
+        bb_desc = (
+            f"Bad-block check: {bb_passes} pass{'es' if bb_passes != 1 else ''}\n"
+            if check_bad_blocks
+            else ""
+        )
         dialog.format_secondary_text(
             f"{device.path} ({device.identity}){serial}\n"
             f"Image: {report.path.name}\n"
-            f"Target: {target_desc}\n{check_desc}\n"
+            f"Target: {target_desc}\n{check_desc}{bb_desc}\n"
             "To continue with this operation, click Erase and write. To abort, click Cancel."
         )
         dialog.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
@@ -791,7 +877,8 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         dirty_write = False
         token = cancel
         for widget in (combo, fixed, refresh, select_btn, hash_btn, hash_row, modes, schemes, targets,
-                       filesystems, clusters, vol_entry, verify_combo, settings_btn, start):
+                       filesystems, clusters, vol_entry, persist_scale, verify_combo, badblocks_check,
+                       badblocks_passes, settings_btn, start):
             widget.set_sensitive(False)
         close_btn.set_label(_("CANCEL"))
         result.set_text("")
@@ -843,6 +930,20 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                         )
                     progress(_("Opening the selected drive"), None)
                     with open_target(device, confirm_current) as fd:
+                        if check_bad_blocks:
+                            bb_res = run_bad_blocks(
+                                fd,
+                                device,
+                                token,
+                                progress,
+                                first_write,
+                                passes=bb_passes,
+                                log=append_log,
+                            )
+                            if bb_res.bad_sectors > 0:
+                                raise OSError(
+                                    f"Bad-block check found {bb_res.bad_sectors} damaged sector(s); write aborted."
+                                )
                         if use_rust:
                             res = run_rust_write(
                                 fd,
@@ -860,6 +961,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                                 verify_mode=verify_mode,
                                 win_options=win_options,
                                 log=append_log,
+                                persistence_mib=persistence_mib,
                             )
                         elif raw:
                             res = write_raw(
@@ -942,6 +1044,10 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
     about_btn.connect("clicked", open_about_dialog)
     settings_btn.connect("clicked", open_settings_dialog)
     log_btn.connect("clicked", open_log_window)
+    badblocks_check.connect(
+        "toggled",
+        lambda btn: badblocks_passes.set_sensitive(cancel is None and btn.get_active()),
+    )
     hash_btn.connect("clicked", open_checksum_dialog)
     expected_hash.connect("changed", update_preview)
     load_hash.connect("clicked", choose_checksum)
@@ -957,6 +1063,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
     targets.connect("changed", lambda *_args: None if updating_controls else update_filesystems())
     filesystems.connect("changed", lambda *_args: None if updating_controls else (update_label_default(), update_clusters()))
     vol_entry.connect("changed", on_label_changed)
+    persist_scale.connect("value-changed", on_persistence_changed)
     window.connect("destroy", Gtk.main_quit)
 
     reload()

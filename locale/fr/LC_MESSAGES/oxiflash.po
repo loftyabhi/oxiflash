@@ -1,0 +1,48 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"MIME-Version: 1.0\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Drive Properties"
+msgstr "Propriétés du périphérique"
+
+msgid "Format Options"
+msgstr "Options de formatage"
+
+msgid "Status"
+msgstr "Statut"
+
+msgid "Settings"
+msgstr "Paramètres"
+
+msgid "About"
+msgstr "À propos"
+
+msgid "Log"
+msgstr "Journal"
+
+msgid "START"
+msgstr "DÉMARRER"
+
+msgid "CLOSE"
+msgstr "FERMER"
+
+msgid "CANCEL"
+msgstr "ANNULER"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Ready"
+msgstr "Prêt"
+
+msgid "Check device for bad blocks"
+msgstr "Rechercher les blocs défectueux"
+
+msgid "Persistent _partition size"
+msgstr "Taille de _partition persistante"

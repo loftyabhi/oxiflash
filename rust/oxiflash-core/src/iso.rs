@@ -33,6 +33,13 @@ pub struct IsoTree {
     pub entries: Vec<IsoEntry>,
 }
 
+/// Live Linux persistence layout convention detected on an ISO.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PersistenceKind {
+    Casper,
+    DebianLive,
+}
+
 impl IsoTree {
     /// Inspect an ISO file, preferring UDF (ECMA-167) when present and falling back to ISO9660.
     pub fn open(iso_path: &Path) -> io::Result<Self> {
@@ -64,6 +71,66 @@ impl IsoTree {
             let l = e.rel_path.to_ascii_lowercase();
             !e.is_dir && l.starts_with("efi/boot/boot") && l.ends_with(".efi")
         })
+    }
+
+    pub fn isolinux_dir(&self) -> Option<String> {
+        for candidate in [
+            ("isolinux.bin", ""),
+            ("isolinux/isolinux.bin", "isolinux"),
+            ("boot/isolinux/isolinux.bin", "boot/isolinux"),
+            ("syslinux/syslinux.bin", "syslinux"),
+        ] {
+            if self
+                .entries
+                .iter()
+                .any(|e| !e.is_dir && e.rel_path.eq_ignore_ascii_case(candidate.0))
+            {
+                return Some(candidate.1.to_string());
+            }
+        }
+        None
+    }
+
+    pub fn has_grub_bios(&self) -> bool {
+        self.entries.iter().any(|e| {
+            let l = e.rel_path.to_ascii_lowercase();
+            !e.is_dir
+                && matches!(
+                    l.as_str(),
+                    "boot/grub/i386-pc/core.img" | "boot/grub/grub.cfg"
+                )
+        })
+    }
+
+    pub fn persistence_kind(&self) -> Option<PersistenceKind> {
+        let mut has_casper = false;
+        let mut has_live = false;
+        for e in &self.entries {
+            if e.is_dir {
+                continue;
+            }
+            let l = e.rel_path.to_ascii_lowercase();
+            if l.starts_with(".disk/casper-uuid") || l == "casper/vmlinuz" || l == "casper/filesystem.squashfs" {
+                has_casper = true;
+            } else if l == "live/vmlinuz" || l == "live/filesystem.squashfs" {
+                has_live = true;
+            }
+        }
+        if has_casper {
+            Some(PersistenceKind::Casper)
+        } else if has_live {
+            Some(PersistenceKind::DebianLive)
+        } else {
+            None
+        }
+    }
+
+    pub fn has_bios(&self) -> bool {
+        self.isolinux_dir().is_some()
+            || self.has_grub_bios()
+            || self.entries.iter().any(|e| {
+                !e.is_dir && e.rel_path.eq_ignore_ascii_case("bootmgr")
+            })
     }
 
     pub fn is_windows(&self) -> bool {

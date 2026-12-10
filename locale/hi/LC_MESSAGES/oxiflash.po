@@ -1,0 +1,48 @@
+msgid ""
+msgstr ""
+"Language: hi\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"MIME-Version: 1.0\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Drive Properties"
+msgstr "ड्राइव गुण"
+
+msgid "Format Options"
+msgstr "फ़ॉर्मेट विकल्प"
+
+msgid "Status"
+msgstr "स्थिति"
+
+msgid "Settings"
+msgstr "सेटिंग्स"
+
+msgid "About"
+msgstr "परिचय"
+
+msgid "Log"
+msgstr "लॉग"
+
+msgid "START"
+msgstr "शुरू करें"
+
+msgid "CLOSE"
+msgstr "बंद करें"
+
+msgid "CANCEL"
+msgstr "रद्द करें"
+
+msgid "Cancel"
+msgstr "रद्द करें"
+
+msgid "OK"
+msgstr "ठीक है"
+
+msgid "Ready"
+msgstr "तैयार"
+
+msgid "Check device for bad blocks"
+msgstr "खराब ब्लॉक के लिए डिवाइस जांचें"
+
+msgid "Persistent _partition size"
+msgstr "स्थायी _पार्टीशन आकार"

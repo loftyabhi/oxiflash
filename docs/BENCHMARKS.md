@@ -21,6 +21,36 @@ All hardware benchmarks below were recorded on the same physical USB flash drive
 | `Full` | `0.883s` (`112.2 MB/s`) | `0.011s` | `0.341s` (`290.9 MB/s`) | `54f3a134...0465e4` |
 | `Off` | `0.893s` (`111.0 MB/s`) | `0.013s` | `0.000s` | `54f3a134...0465e4` |
 
+## Rust NTFS vs Non-Rust NTFS & RAM / Page-Cache Experiments (v0.3.0)
+
+Measured on the same host (`Linux Mint 22.3`, `i5-3570K`, `16 GiB RAM`, `/dev/shm` `7.8 GiB` `tmpfs`) targeting file-backed USB images on NVMe (`8 GiB` for `Win11 24H2` `5.5 GB`; `11 GiB` for `Windows 11 Client 26300` `9.06 GB`, `Fast` verification):
+
+| ISO & Engine | Extract / Prep | Write Stage | Flush | Verify (`Fast`) | Wall Total | Peak Temp Disk (`TMPDIR`) | Peak RSS RAM | Kernel `Dirty` RAM |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **`Win11 24H2` (`5.5 GB`) — Pure-Rust NTFS** (`O_DIRECT`) | **`0.00s`** (direct ISO stream) | `47.573s` (`116.89 MB/s`) | `0.008s` | `0.106s` (`344.59 MB/s`) | **`47.75s`** | **`0.0 MiB`** | **`24.1 MiB`** (`24,632 KiB`) | **`0.86 MiB`** end |
+| **`Win11 24H2` (`5.5 GB`) — Non-Rust NTFS** (`Python` + `ntfs-3g`) | `34.34s` (`extract=4.06s`, `stage=30.28s`) | `22.35s` (`261.4 MB/s` buffered `fdatasync`) | `0.10s` | `0.03s` (`570.9 MB/s`) | `57.16s` | **`11,135.8 MiB` (`10.87 GiB`)** | `59.1 MiB` (`60,468 KiB` parent) | **`1,811.1 MiB`** (`1,854,612 KiB` peak) |
+| **`Win11 Client 26300` (`9.06 GB`) — Pure-Rust NTFS** (`O_DIRECT`) | **`0.00s`** (direct ISO stream) | `72.462s` (`119.24 MB/s`) | `0.007s` | `0.080s` (`404.98 MB/s`) | **`72.62s`** | **`0.0 MiB`** | **`24.6 MiB`** (`25,164 KiB`) | **`8.5 MiB`** peak |
+| **`Win11 Client 26300` (`9.06 GB`) — Non-Rust NTFS** (`Python` + `ntfs-3g`) | `78.02s` (`extract=13.83s`, `stage=64.19s`) | `39.87s` (`231.7 MB/s` buffered `fdatasync`) | `0.17s` | `0.05s` (`589.3 MB/s`) | `118.53s` | **`17,310.6 MiB` (`16.90 GiB`)** | `71.4 MiB` (`73,104 KiB` parent) | **`1,340.7 MiB`** peak |
+
+### RAM & Page-Cache Experiments
+
+1. **`tmpfs` Staging Headroom (`/dev/shm`, `7.8 GiB` RAM disk) with `Win11 24H2` NTFS:**
+   - **Non-Rust NTFS** rejected `/dev/shm` before opening the target (`Insufficient temporary space: need about 13.0 GiB, only 7.8 GiB free`).
+   - **Pure-Rust NTFS** streams file extents directly from the ISO with `0.0 MiB` staging (`~24.1 MiB` RSS) unless `boot.wim` WinPE WUE customization is enabled (~`0.5 GiB` temp for `boot.wim` only).
+2. **Buffered Page-Cache Bloat vs `O_DIRECT` (`2.88 GiB` `linuxmint-22.3-cinnamon-64bit.iso` write on NVMe target):**
+   - **Buffered write + `fsync`:** Finished in `5.50s` (`0.93s` `fsync` stall) while spiking kernel **`Dirty` RAM to `1,340.1 MiB` (`1.31 GiB`)** (`59.1 MiB` `MemAvailable` drop).
+   - **`oxiflash-core --force-direct` (`O_DIRECT`):** Finished in `24.89s` at the true underlying device rate with **`1.6 MiB` peak kernel `Dirty` RAM** (`0.8 MiB` at completion, `0.00s` flush stall, `49.8 MiB` `MemAvailable` drop for the aligned 4 MiB ring buffer).
+
+### Additional v0.3.0 Real-ISO & Boot Verification (QEMU KVM)
+
+| Scenario | Write Total (`Fast` verify) | Integrity Check | Boot Result & Artifact |
+| --- | --- | --- | --- |
+| **`Win11 24H2` GPT + Pure-Rust NTFS + `UEFI:NTFS`** (`8 GiB`) | `47.185s` (`118.16 MB/s` write, `0.007s` flush, `0.117s` verify) | `sfdisk --verify` rc `0`, `ntfsfix -n` rc `0` | Booted under QEMU OVMF **Secure Boot ON** (`-cpu host`) straight to **Windows 11 Setup GUI** ([`win11-rust-ntfs-setup.png`](evidence/win11-rust-ntfs-setup.png)) |
+| **`Win11 Client 26300` (`9.06 GB`) GPT + Pure-Rust NTFS + `UEFI:NTFS`** (`11 GiB`) | `72.549s` (`119.24 MB/s` write, `0.007s` flush, `0.080s` verify) | UDF large-WIM verified in `72.62s` (`0.0 MiB` staging) | Booted under QEMU OVMF **Secure Boot ON** (`-cpu host`) to **Windows 11 Setup GUI** ([`win11-client-26300-setup.png`](evidence/win11-client-26300-setup.png)) |
+| **`Linux Mint 22.3` MBR + Syslinux + `1 GiB` `writable` ext4 persistence** (`4.5 GiB`) | `24.684s` (`120.20 MB/s` write, `0.003s` flush, `0.108s` verify) | `sfdisk --verify` rc `0`, `persistent` in `isolinux/live.cfg` & `boot/grub/grub.cfg` | Booted **Syslinux 6.04** graphical boot menu under QEMU SeaBIOS AND GRUB 2.12 under QEMU OVMF ([`mint-mbr-syslinux.png`](evidence/mint-mbr-syslinux.png)) |
+| **`Win10 22H2` MBR + Pure-Rust NTFS + `BOOTMGR`** (`8 GiB`) | `49.325s` (`118.92 MB/s` write, `0.008s` flush, `0.125s` verify) | `ntfsfix -n` rc `0` (signed mapping-pair run lengths) | `BOOTMGR` loaded `\boot\bcd` and launched Windows Boot Loader in QEMU SeaBIOS |
+| **Pure-Rust GRUB `i386-pc` MBR + `casper` persistence** (`96 MiB`) | Verified `Full` in `cargo test` | `sfdisk --verify` rc `0`, `persistent` in `grub.cfg` | Booted QEMU SeaBIOS directly from post-MBR `core.img` (`OXIFLASH_GRUB_BIOS_OK`, `0.86s`) |
+
 ## Boot & Safety Evidence Matrix
 
 | Test | Environment | Outcome | Artifact |

@@ -5,11 +5,16 @@
 """Inspect installer media without mounting it or reading file payloads."""
 
 from dataclasses import dataclass
+import gzip
+import lzma
 from pathlib import Path
 import re
+import shutil
 import stat
+import struct
 import subprocess
 import tempfile
+import zipfile
 
 UEFI_NTFS_SHA256 = "72683fa1250eeea772d3399277b434d4e55ba8dd0dc926e52d817e701fc2eb9e"
 
@@ -66,6 +71,12 @@ class Image:
     fingerprint: tuple = ()
     archive_type: str = ""
     volume_label: str = ""
+    syslinux: bool = False
+    grub_bios: bool = False
+    persistence: str = ""
+    compressed_kind: str = ""
+    uncompressed_bytes: int = 0
+    inner_name: str = ""
 
     @property
     def modes(self):
@@ -79,10 +90,10 @@ class Image:
             return []
         default = "NTFS" if self.large_files or (self.windows and not self.efi) else "FAT32"
         choices = [default]
-        if self.efi:
+        if self.efi or self.windows:
             if default == "FAT32":
                 choices.append("NTFS")
-            elif self.splittable:
+            elif self.splittable or not self.large_files:
                 choices.append("FAT32")
         return choices
 
@@ -123,12 +134,27 @@ class Image:
             return self.raw and self.bytes % 512 == 0
         if mode != "ISO extraction":
             return False
-        if filesystem == "FAT32":
-            if not self.efi or scheme != "GPT":
-                return False
-            return not self.large_files or self.splittable
-        if filesystem == "NTFS":
-            return self.efi and scheme == "GPT" and find_uefi_ntfs_image() is not None
+        fat32_ok = not self.large_files or self.splittable
+        if scheme == "GPT":
+            if filesystem == "FAT32":
+                return self.efi and fat32_ok
+            if filesystem == "NTFS":
+                return self.efi and find_uefi_ntfs_image() is not None
+            return False
+        if scheme == "MBR":
+            if filesystem == "FAT32":
+                grub_ok = (
+                    self.grub_bios
+                    and not self.windows
+                    and not self.syslinux
+                    and Path("/usr/lib/grub/i386-pc/boot.img").is_file()
+                    and shutil.which("grub-mkimage") is not None
+                )
+                syslinux_ok = self.syslinux and shutil.which("syslinux") is not None
+                return fat32_ok and (self.windows or syslinux_ok or grub_ok)
+            if filesystem == "NTFS":
+                return self.windows
+            return False
         return False
 
     def preview(self, mode, filesystem=None, scheme=None):
@@ -146,12 +172,115 @@ class Image:
         return details
 
 
+def _inspect_compressed_raw(path, metadata, fingerprint):
+    """Inspect .img.gz/.img.xz/.img.zst/.zip/.vhd raw disk images without extracting to disk."""
+    lower = path.name.lower()
+    if lower.endswith(".vhd"):
+        if metadata.st_size < 1024 or (metadata.st_size - 512) % 512 != 0:
+            raise ValueError("VHD file size must hold a sector-aligned disk plus a 512-byte footer.")
+        with path.open("rb") as f:
+            head = f.read(512)
+            f.seek(metadata.st_size - 512)
+            footer = f.read(512)
+        if not footer.startswith(b"conectix"):
+            raise ValueError("Unsupported VHD image (missing conectix footer).")
+        disk_type = struct.unpack_from(">I", footer, 60)[0]
+        if disk_type != 2:
+            raise ValueError("Only fixed VHD disk images are supported.")
+        if head[510:512] != b"\x55\xaa":
+            raise ValueError("VHD disk header has no boot-sector marker.")
+        payload_bytes = metadata.st_size - 512
+        return Image(
+            path,
+            payload_bytes,
+            True,
+            fingerprint=fingerprint,
+            volume_label=path.stem,
+            compressed_kind="vhd",
+            uncompressed_bytes=payload_bytes,
+        )
+
+    if lower.endswith(".zip"):
+        with zipfile.ZipFile(path) as zf:
+            members = [i for i in zf.infolist() if not i.is_dir() and i.filename.lower().endswith((".img", ".dd", ".raw"))]
+            if len(members) != 1:
+                raise ValueError("ZIP archive must contain exactly one .img, .dd, or .raw disk image.")
+            info = members[0]
+            if info.file_size < 512 or info.file_size % 512 != 0:
+                raise ValueError("Compressed disk image must be 512-byte sector aligned.")
+            with zf.open(info) as member:
+                head = member.read(512)
+        if len(head) < 512 or head[510:512] != b"\x55\xaa":
+            raise ValueError("Compressed disk image has no boot-sector marker.")
+        return Image(
+            path,
+            info.file_size,
+            True,
+            fingerprint=fingerprint,
+            volume_label=Path(info.filename).stem,
+            compressed_kind="zip",
+            uncompressed_bytes=info.file_size,
+            inner_name=info.filename,
+        )
+
+    kind = ""
+    if lower.endswith(".gz"):
+        kind = "gzip"
+        with gzip.open(path, "rb") as f:
+            head = f.read(512)
+        uncomp = 0
+    elif lower.endswith(".xz"):
+        kind = "xz"
+        with lzma.open(path, "rb") as f:
+            head = f.read(512)
+        uncomp = 0
+        if shutil.which("xz"):
+            proc = subprocess.run(["xz", "--robot", "--list", str(path)], capture_output=True, text=True, check=False)
+            for line in proc.stdout.splitlines():
+                if line.startswith("totals\t"):
+                    cols = line.split("\t")
+                    if len(cols) > 4 and cols[4].isdigit():
+                        uncomp = int(cols[4])
+                    break
+    elif lower.endswith(".zst"):
+        kind = "zstd"
+        if not shutil.which("zstd"):
+            raise ValueError("zstd is required to inspect .zst compressed images.")
+        proc = subprocess.Popen(["zstd", "-dc", "--", str(path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            assert proc.stdout is not None
+            head = proc.stdout.read(512)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=3)
+        uncomp = 0
+    if not kind:
+        return None
+    if len(head) < 512 or head[510:512] != b"\x55\xaa":
+        raise ValueError("Compressed disk image has no boot-sector marker.")
+    reported_bytes = uncomp or metadata.st_size
+    return Image(
+        path,
+        reported_bytes,
+        True,
+        fingerprint=fingerprint,
+        volume_label=path.stem,
+        compressed_kind=kind,
+        uncompressed_bytes=uncomp,
+    )
+
+
 def inspect_image(filename):
-    """Inspect an ISO, IMG, or DD file using header reads and 7z metadata listing."""
+    """Inspect an ISO, IMG/DD, VHD, or compressed raw disk image."""
     path = Path(filename).resolve(strict=True)
     metadata = path.stat()
     fingerprint = (metadata.st_dev, metadata.st_ino, metadata.st_size, metadata.st_mtime_ns)
-    if not stat.S_ISREG(metadata.st_mode) or metadata.st_size < 512:
+    if not stat.S_ISREG(metadata.st_mode) or metadata.st_size == 0:
+        raise ValueError("Choose a regular image file of at least 512 bytes.")
+    compressed = _inspect_compressed_raw(path, metadata, fingerprint)
+    if compressed is not None:
+        return compressed
+    if metadata.st_size < 512:
         raise ValueError("Choose a regular image file of at least 512 bytes.")
     with path.open("rb") as source:
         raw = source.read(512)[510:] == b"\x55\xaa"
@@ -160,7 +289,7 @@ def inspect_image(filename):
             raise ValueError("Disk image has no boot-sector marker.")
         return Image(path, metadata.st_size, True, fingerprint=fingerprint, volume_label=path.stem)
     if path.suffix.lower() != ".iso":
-        raise ValueError("Choose an ISO or an uncompressed IMG or DD file.")
+        raise ValueError("Choose an ISO, IMG/DD, fixed VHD, or .gz/.xz/.zst/.zip disk image.")
 
     iso_label = read_iso_volume_label(path)
 
@@ -184,20 +313,28 @@ def inspect_image(filename):
                 break
         if not archive_type:
             raise ValueError("File does not contain an ISO9660 or UDF filesystem.")
-        efi = bios = installer = other_large = large_wim = False
+        efi = bios = installer = syslinux = grub_bios = other_large = large_wim = False
+        has_casper = has_live = False
+        syslinux_bins = (
+            "isolinux.bin",
+            "isolinux/isolinux.bin",
+            "boot/isolinux/isolinux.bin",
+            "syslinux/syslinux.bin",
+        )
         name = ""
         for line in listing:
             if line.startswith("Path = "):
                 name = line[7:].rstrip("\r\n").replace("\\", "/").casefold()
                 efi |= bool(re.fullmatch(r"efi/boot/boot(?:x64|ia32|aa64|arm|riscv64|loongarch64)\.efi", name))
-                bios |= name in (
-                    "bootmgr",
-                    "isolinux.bin",
-                    "isolinux/isolinux.bin",
-                    "boot/isolinux/isolinux.bin",
-                    "boot/grub/i386-pc/core.img",
-                )
+                syslinux |= name in syslinux_bins
+                if name in ("boot/grub/i386-pc/core.img", "boot/grub/grub.cfg"):
+                    grub_bios = True
+                bios |= name in ("bootmgr", "boot/grub/i386-pc/core.img") or name in syslinux_bins
                 installer |= name in ("sources/install.wim", "sources/install.esd", "sources/install.swm")
+                if name.startswith(".disk/casper-uuid") or name in ("casper/vmlinuz", "casper/filesystem.squashfs"):
+                    has_casper = True
+                elif name in ("live/vmlinuz", "live/filesystem.squashfs"):
+                    has_live = True
             elif line.startswith("Size = ") and not name.startswith("[boot]/"):
                 size = line[7:].strip()
                 if size.isdecimal() and int(size) >= 2**32:
@@ -205,6 +342,8 @@ def inspect_image(filename):
                         large_wim = True
                     else:
                         other_large = True
+    persistence = "casper" if has_casper else ("live" if has_live else "")
+    bios = bios or (grub_bios and not installer)
     image = Image(
         path,
         metadata.st_size,
@@ -217,6 +356,9 @@ def inspect_image(filename):
         fingerprint,
         archive_type,
         iso_label,
+        syslinux=syslinux,
+        grub_bios=grub_bios and not installer,
+        persistence=persistence,
     )
     if not image.modes:
         raise ValueError("No supported boot layout found in this ISO.")

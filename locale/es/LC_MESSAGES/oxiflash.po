@@ -1,0 +1,48 @@
+msgid ""
+msgstr ""
+"Language: es\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"MIME-Version: 1.0\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Drive Properties"
+msgstr "Propiedades de la unidad"
+
+msgid "Format Options"
+msgstr "Opciones de formato"
+
+msgid "Status"
+msgstr "Estado"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "About"
+msgstr "Acerca de"
+
+msgid "Log"
+msgstr "Registro"
+
+msgid "START"
+msgstr "EMPEZAR"
+
+msgid "CLOSE"
+msgstr "CERRAR"
+
+msgid "CANCEL"
+msgstr "CANCELAR"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "OK"
+msgstr "Aceptar"
+
+msgid "Ready"
+msgstr "Listo"
+
+msgid "Check device for bad blocks"
+msgstr "Buscar bloques dañados en el dispositivo"
+
+msgid "Persistent _partition size"
+msgstr "Tamaño de _partición persistente"
