@@ -1660,7 +1660,7 @@ fn format_and_apply_ntfs_target(
         .take(32)
         .collect();
     let vol_name = if clean_label.is_empty() { "WINTOGO" } else { &clean_label };
-    let mut mkfs = Command::new("/sbin/mkfs.ntfs");
+    let mut mkfs = Command::new(crate::mbr::find_cli_tool("mkfs.ntfs"));
     mkfs.args([
         "-F",
         "-Q",
@@ -1702,8 +1702,9 @@ fn format_and_apply_ntfs_target(
     apply_wim_to_ntfs(wim_path, wim_index, target.ntfs_target).map_err(WriteError::InvalidInput)?;
 
     if let Some(xml) = unattend_xml {
-        if Path::new("/usr/sbin/ntfscp").exists() || Path::new("/sbin/ntfscp").exists() {
-            let mut cp = Command::new("ntfscp");
+        let ntfscp_bin = crate::mbr::find_cli_tool("ntfscp");
+        if Path::new(&ntfscp_bin).is_file() {
+            let mut cp = Command::new(&ntfscp_bin);
             cp.args([
                 "-f",
                 target.ntfs_target,

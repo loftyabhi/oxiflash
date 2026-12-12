@@ -51,13 +51,81 @@ for mo in "$repo/locale/"*/LC_MESSAGES/oxiflash.mo; do
     install -Dm644 "$mo" "$appdir/usr/share/locale/$lang/LC_MESSAGES/oxiflash.mo"
 done
 
+if [ "${BUNDLE_RUNTIME:-0}" = "1" ]; then
+    py_ver=$(/usr/bin/python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
+    py_real=$(readlink -f /usr/bin/python3)
+    install -Dm755 "$py_real" "$appdir/usr/bin/python3"
+    mkdir -p "$appdir/usr/lib/python${py_ver}" "$appdir/usr/lib/python3/dist-packages"
+    cp -a "/usr/lib/python${py_ver}/." "$appdir/usr/lib/python${py_ver}/"
+    for prune in test idlelib tkinter ensurepip pydoc_data turtledemo __pycache__; do
+        find "$appdir/usr/lib/python${py_ver}" -name "$prune" -type d -exec rm -rf {} + 2>/dev/null || true
+    done
+    if [ -d /usr/lib/python3/dist-packages/gi ]; then
+        cp -a /usr/lib/python3/dist-packages/gi "$appdir/usr/lib/python3/dist-packages/"
+    fi
+    if [ -d /usr/lib/python3/dist-packages/cairo ]; then
+        cp -a /usr/lib/python3/dist-packages/cairo "$appdir/usr/lib/python3/dist-packages/"
+    fi
+    find "$appdir/usr/lib/python3/dist-packages" -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
+
+    extra_bins=()
+    for tool in mkfs.fat mcopy mdir mkfs.ntfs ntfscp mkfs.ext4 wimlib-imagex 7z zstd xz unzip; do
+        tpath=$(PATH="/usr/sbin:/usr/bin:/sbin:/bin" command -v "$tool" || true)
+        if [ -n "$tpath" ] && [ -e "$tpath" ]; then
+            t_real=$(readlink -f "$tpath")
+            if file -b "$t_real" | grep -q "ELF"; then
+                install -Dm755 "$t_real" "$appdir/usr/bin/$tool"
+                extra_bins+=(-e "$appdir/usr/bin/$tool")
+            fi
+        fi
+    done
+
+    if [ -n "${LINUXDEPLOY:-}" ] && [ -x "${LINUXDEPLOY}" ]; then
+        deploy_args=(
+            --appdir "$appdir"
+            -e "$appdir/usr/lib/oxiflash/oxiflash-core"
+            -e "$appdir/usr/bin/python3"
+            --deploy-deps-only="$appdir/usr/lib/python${py_ver}/lib-dynload"
+            --deploy-deps-only="$appdir/usr/lib/python3/dist-packages/gi"
+            --deploy-deps-only="$appdir/usr/lib/python3/dist-packages/cairo"
+            "${extra_bins[@]}"
+        )
+        if [ -n "${LINUXDEPLOY_GTK_PLUGIN:-}" ] && [ -x "${LINUXDEPLOY_GTK_PLUGIN}" ]; then
+            export DEPLOY_GTK_VERSION=3
+            export PATH="$(dirname -- "${LINUXDEPLOY_GTK_PLUGIN}"):$PATH"
+            deploy_args+=(--plugin gtk)
+        fi
+        APPIMAGE_EXTRACT_AND_RUN=1 "${LINUXDEPLOY}" "${deploy_args[@]}"
+    fi
+    if command -v patchelf >/dev/null 2>&1; then
+        patchelf --set-rpath '$ORIGIN:$ORIGIN/..' "$appdir/usr/lib/oxiflash/oxiflash-core" || true
+    fi
+fi
+
 cat <<'SH' > "$appdir/AppRun"
 #!/usr/bin/env sh
 set -eu
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 export APPDIR="$HERE"
-export PATH="/usr/sbin:/usr/bin:/sbin:/bin:$HERE/usr/bin:$HERE/usr/lib/oxiflash${PATH:+:$PATH}"
-exec /usr/bin/python3 -EsB "$HERE/usr/lib/oxiflash/launch.py" "$@"
+if [ -d "$HERE/apprun-hooks" ]; then
+    for hook in "$HERE/apprun-hooks/"*.sh; do
+        [ -r "$hook" ] && . "$hook"
+    done
+fi
+export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ -x "$HERE/usr/bin/python3" ]; then
+    PYTHON_BIN="$HERE/usr/bin/python3"
+    export PYTHONHOME="$HERE/usr"
+    py_dir=$(find "$HERE/usr/lib" -maxdepth 1 -type d -name 'python3.*' | head -n 1)
+    export PYTHONPATH="$HERE/usr/lib/oxiflash${py_dir:+:$py_dir:$py_dir/lib-dynload}:$HERE/usr/lib/python3/dist-packages"
+else
+    PYTHON_BIN="/usr/bin/python3"
+fi
+if [ -d "$HERE/usr/lib/girepository-1.0" ]; then
+    export GI_TYPELIB_PATH="$HERE/usr/lib/girepository-1.0${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
+fi
+export PATH="$HERE/usr/bin:$HERE/usr/sbin:$HERE/usr/lib/oxiflash:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
+exec "$PYTHON_BIN" -EsB "$HERE/usr/lib/oxiflash/launch.py" "$@"
 SH
 chmod 755 "$appdir/AppRun"
 

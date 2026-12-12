@@ -894,35 +894,113 @@ def write_and_verify(fd, staged, cancel, progress, on_first_write, *, verify_mod
             verify_buf.close()
 
 
+def _udisks_objects(bus):
+    """Return D-Bus ObjectManager dictionary for org.freedesktop.UDisks2."""
+    from gi.repository import Gio, GLib
+
+    res = bus.call_sync(
+        "org.freedesktop.UDisks2",
+        "/org/freedesktop/UDisks2",
+        "org.freedesktop.DBus.ObjectManager",
+        "GetManagedObjects",
+        None,
+        GLib.VariantType("(a{oa{sa{sv}}})"),
+        Gio.DBusCallFlags.NONE,
+        -1,
+        None,
+    )
+    return res.unpack()[0]
+
+
+def _udisks_block_for_dev(objects, dev_num):
+    """Return `(object_path, interfaces_dict)` for block device `dev_num`."""
+    for obj_path, ifaces in objects.items():
+        block = ifaces.get("org.freedesktop.UDisks2.Block")
+        if block is not None and int(block.get("DeviceNumber", -1)) == dev_num:
+            return obj_path, ifaces
+    return None, None
+
+
+def _udisks_unmount(bus, fs_path):
+    """Unmount a UDisks2 Filesystem object cleanly via D-Bus."""
+    from gi.repository import Gio, GLib
+
+    bus.call_sync(
+        "org.freedesktop.UDisks2",
+        fs_path,
+        "org.freedesktop.UDisks2.Filesystem",
+        "Unmount",
+        GLib.Variant("(a{sv})", ({},)),
+        None,
+        Gio.DBusCallFlags.NONE,
+        -1,
+        None,
+    )
+
+
+def _udisks_rescan(bus, block_path):
+    """Trigger kernel partition table rescan on UDisks2 Block object via D-Bus."""
+    from gi.repository import Gio, GLib
+
+    bus.call_sync(
+        "org.freedesktop.UDisks2",
+        block_path,
+        "org.freedesktop.UDisks2.Block",
+        "Rescan",
+        GLib.Variant("(a{sv})", ({},)),
+        None,
+        Gio.DBusCallFlags.NONE,
+        -1,
+        None,
+    )
+
+
+def _udisks_open_rw(bus, block_path):
+    """Open UDisks2 Block object exclusively rw and return a pinned file descriptor."""
+    from gi.repository import Gio, GLib
+
+    flags = {"flags": GLib.Variant("i", os.O_EXCL | os.O_CLOEXEC)}
+    res, descriptors = bus.call_with_unix_fd_list_sync(
+        "org.freedesktop.UDisks2",
+        block_path,
+        "org.freedesktop.UDisks2.Block",
+        "OpenDevice",
+        GLib.Variant("(sa{sv})", ("rw", flags)),
+        GLib.VariantType("(h)"),
+        Gio.DBusCallFlags.NONE,
+        -1,
+        None,
+        None,
+    )
+    handle = res.unpack()[0]
+    fd = descriptors.get(handle)
+    del descriptors, res  # Release the additional descriptor held by Gio.UnixFDList.
+    return fd
+
+
 @contextlib.contextmanager
 def open_target(device, confirm_current):
-    """Unmount child filesystems, open target exclusively via UDisks2, and reverify identity."""
-    import gi
+    """Unmount child filesystems, open target exclusively via UDisks2 D-Bus, and reverify identity."""
+    from gi.repository import Gio
 
-    gi.require_version("UDisks", "2.0")
-    from gi.repository import GLib, UDisks
-
-    empty = GLib.Variant("a{sv}", {})
-    client = UDisks.Client.new_sync(None)
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    objects = _udisks_objects(bus)
     current = confirm_current()
-    number = os.stat(current.path).st_rdev
-    block = client.get_block_for_dev(number)
-    if not block or block.props.hint_system or block.props.read_only:
+    block_path, block_ifaces = _udisks_block_for_dev(objects, os.stat(current.path).st_rdev)
+    block = block_ifaces.get("org.freedesktop.UDisks2.Block") if block_ifaces else None
+    if not block_path or not block or block.get("HintSystem") or block.get("ReadOnly"):
         raise ValueError("The selected device is unavailable, protected or read-only.")
     for mount in current.mounts:
         confirm_current()
-        volume = client.get_block_for_dev(os.stat(mount).st_dev)
-        if volume is None or volume.props.drive != block.props.drive:
+        vol_path, vol_ifaces = _udisks_block_for_dev(objects, os.stat(mount).st_dev)
+        vol_block = vol_ifaces.get("org.freedesktop.UDisks2.Block") if vol_ifaces else None
+        if not vol_path or not vol_block or vol_block.get("Drive") != block.get("Drive"):
             raise ValueError("The selected mount no longer belongs to this drive.")
-        fs = volume.get_object().get_filesystem()
-        if fs and fs.props.mount_points:
-            fs.call_unmount_sync(empty, None)
+        fs = vol_ifaces.get("org.freedesktop.UDisks2.Filesystem")
+        if fs and fs.get("MountPoints"):
+            _udisks_unmount(bus, vol_path)
     confirm_current()
-    flags = GLib.Variant("a{sv}", {"flags": GLib.Variant("i", os.O_EXCL | os.O_CLOEXEC)})
-    result = block.call_open_device_sync("rw", flags, None, None)
-    handle, descriptors = result[-2:]
-    fd = descriptors.get(handle.get_handle())
-    del descriptors, result  # Release the additional descriptor held by Gio.UnixFDList.
+    fd = _udisks_open_rw(bus, block_path)
     try:
         st = os.fstat(fd)
         seq = array.array("Q", [0])
@@ -939,61 +1017,55 @@ def open_target(device, confirm_current):
         yield fd
     finally:
         os.close(fd)
-    block.call_rescan_sync(empty, None)
+    _udisks_rescan(bus, block_path)
 
 
 @contextlib.contextmanager
 def open_partition(device, part_number, confirm_current):
-    """Rescan the target device via UDisks2 and open GPT partition `part_number` exclusively rw."""
-    import gi
+    """Rescan the target device via UDisks2 D-Bus and open GPT partition `part_number` exclusively rw."""
+    from gi.repository import Gio
 
-    gi.require_version("UDisks", "2.0")
-    from gi.repository import GLib, UDisks
-
-    empty = GLib.Variant("a{sv}", {})
-    client = UDisks.Client.new_sync(None)
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    objects = _udisks_objects(bus)
     current = confirm_current()
-    block = client.get_block_for_dev(os.stat(current.path).st_rdev)
-    if not block or block.props.hint_system or block.props.read_only:
+    block_path, block_ifaces = _udisks_block_for_dev(objects, os.stat(current.path).st_rdev)
+    block = block_ifaces.get("org.freedesktop.UDisks2.Block") if block_ifaces else None
+    if not block_path or not block or block.get("HintSystem") or block.get("ReadOnly"):
         raise ValueError("The selected device is unavailable, protected or read-only.")
-    block.call_rescan_sync(empty, None)
+    _udisks_rescan(bus, block_path)
 
-    part_block = None
-    part_obj = None
+    part_path = None
+    part_ifaces = None
     deadline = time.monotonic() + 8.0
     while time.monotonic() < deadline:
-        client.settle()
-        obj = client.get_object(block.get_object().get_object_path())
-        table = obj.get_partition_table() if obj else None
+        objects = _udisks_objects(bus)
+        obj_ifaces = objects.get(block_path, {})
+        table = obj_ifaces.get("org.freedesktop.UDisks2.PartitionTable")
         if table:
-            for pobj_path in table.props.partitions:
-                pobj = client.get_object(pobj_path)
-                pinfo = pobj.get_partition() if pobj else None
-                if pinfo and pinfo.props.number == part_number:
-                    part_obj = pobj
-                    part_block = pobj.get_block()
+            for pobj_path in table.get("Partitions", ()):
+                pifaces = objects.get(pobj_path, {})
+                pinfo = pifaces.get("org.freedesktop.UDisks2.Partition")
+                if pinfo and int(pinfo.get("Number", -1)) == part_number:
+                    part_path = pobj_path
+                    part_ifaces = pifaces
                     break
-        if part_block is not None:
+        if part_path is not None:
             break
         time.sleep(0.2)
 
-    if part_block is None or part_obj is None:
+    if part_path is None or part_ifaces is None:
         raise ValueError(f"Partition {part_number} on {current.path} was not detected after GPT rescan.")
 
-    pfs = part_obj.get_filesystem()
-    if pfs and pfs.props.mount_points:
-        pfs.call_unmount_sync(empty, None)
+    pfs = part_ifaces.get("org.freedesktop.UDisks2.Filesystem")
+    if pfs and pfs.get("MountPoints"):
+        _udisks_unmount(bus, part_path)
 
-    pinfo = part_obj.get_partition()
-    p_offset = int(pinfo.props.offset)
-    p_size = int(pinfo.props.size)
-    flags = GLib.Variant("a{sv}", {"flags": GLib.Variant("i", os.O_EXCL | os.O_CLOEXEC)})
-    result = part_block.call_open_device_sync("rw", flags, None, None)
-    handle, descriptors = result[-2:]
-    pfd = descriptors.get(handle.get_handle())
-    del descriptors, result
+    pinfo = part_ifaces["org.freedesktop.UDisks2.Partition"]
+    p_offset = int(pinfo["Offset"])
+    p_size = int(pinfo["Size"])
+    pfd = _udisks_open_rw(bus, part_path)
     try:
         yield pfd, p_offset, p_size
     finally:
         os.close(pfd)
-    block.call_rescan_sync(empty, None)
+    _udisks_rescan(bus, block_path)

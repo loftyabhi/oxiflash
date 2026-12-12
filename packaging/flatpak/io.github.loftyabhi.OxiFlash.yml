@@ -1,6 +1,6 @@
 app-id: io.github.loftyabhi.OxiFlash
 runtime: org.gnome.Platform
-runtime-version: '48'
+runtime-version: '50'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
@@ -10,14 +10,66 @@ finish-args:
   - --socket=fallback-x11
   - --socket=wayland
   - --device=all
-  - --talk-name=org.freedesktop.UDisks2
+  - --system-talk-name=org.freedesktop.UDisks2
   - --filesystem=home:ro
   - --filesystem=/media:ro
+  - --filesystem=/run/media:ro
+  - --env=PATH=/app/bin:/app/sbin:/usr/bin:/usr/sbin
 modules:
+  - name: dosfstools
+    buildsystem: autotools
+    config-opts:
+      - --enable-compat-symlinks
+    sources:
+      - type: archive
+        url: https://github.com/dosfstools/dosfstools/releases/download/v4.2/dosfstools-4.2.tar.gz
+        sha256: 64926eebf90092dca21b14259a5301b7b98e7b1943e8a201c7d726084809b527
+
+  - name: mtools
+    buildsystem: autotools
+    sources:
+      - type: archive
+        url: https://ftp.gnu.org/gnu/mtools/mtools-4.0.46.tar.gz
+        sha256: 4243e79af24133525755f37fc85e9c09fd904c89561ee19cd669454fc5b28ded
+
+  - name: ntfs-3g
+    buildsystem: simple
+    build-commands:
+      - ./autogen.sh
+      - ./configure --prefix=/app --bindir=/app/bin --sbindir=/app/sbin --libdir=/app/lib --includedir=/app/include --disable-ldconfig
+      - make -j${FLATPAK_BUILDER_N_JOBS}
+      - make install rootsbindir=/app/sbin rootbindir=/app/bin
+    sources:
+      - type: archive
+        url: https://github.com/tuxera/ntfs-3g/archive/refs/tags/2022.10.3.tar.gz
+        sha256: 8bd7749ea9d8534c9f0664d48b576e90b96d45ec8803c9427f6ffaa2f0dde299
+
+  - name: wimlib
+    buildsystem: autotools
+    config-opts:
+      - --without-fuse
+    sources:
+      - type: archive
+        url: https://wimlib.net/downloads/wimlib-1.14.4.tar.gz
+        sha256: 3633db2b6c8b255eb86d3bf3df3059796bd1f08e50b8c9728c7eb66662e51300
+
+  - name: e2fsprogs
+    buildsystem: simple
+    build-commands:
+      - ./configure --prefix=/app --sbindir=/app/sbin --bindir=/app/bin --libdir=/app/lib --with-root-prefix=/app --disable-uuidd --disable-fsck --disable-defrag --disable-e2initrd-helper
+      - make -j${FLATPAK_BUILDER_N_JOBS}
+      - make install root_sbindir=/app/sbin root_bindir=/app/bin root_libdir=/app/lib
+    sources:
+      - type: archive
+        url: https://github.com/tytso/e2fsprogs/archive/refs/tags/v1.47.1.tar.gz
+        sha256: db95ff1cb6ef741c9aa8875d9f3f52a34168360febba765b6377b80bada09a8c
+
   - name: oxiflash
     buildsystem: simple
     build-options:
       append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        RUSTFLAGS: "-L /app/lib -C link-arg=-Wl,-rpath=/app/lib"
     build-commands:
       - cargo build --release --manifest-path rust/oxiflash-core/Cargo.toml
       - install -Dm755 rust/oxiflash-core/target/release/oxiflash-core /app/lib/oxiflash/oxiflash-core
@@ -38,6 +90,7 @@ modules:
       - install -Dm644 packaging/oxiflash.desktop /app/share/applications/io.github.loftyabhi.OxiFlash.desktop
       - sed -i 's/^Icon=oxiflash$/Icon=io.github.loftyabhi.OxiFlash/' /app/share/applications/io.github.loftyabhi.OxiFlash.desktop
       - install -Dm644 packaging/io.github.loftyabhi.OxiFlash.metainfo.xml /app/share/metainfo/io.github.loftyabhi.OxiFlash.metainfo.xml
+      - sed -i 's/<launchable type="desktop-id">oxiflash.desktop<\/launchable>/<launchable type="desktop-id">io.github.loftyabhi.OxiFlash.desktop<\/launchable>/' /app/share/metainfo/io.github.loftyabhi.OxiFlash.metainfo.xml
     sources:
       - type: dir
         path: ../..

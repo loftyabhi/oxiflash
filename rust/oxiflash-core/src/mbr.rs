@@ -4,13 +4,34 @@
 
 //! Pure-Rust Legacy BIOS MBR partition layout and VBR/Syslinux boot setup.
 
+use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::os::unix::io::RawFd;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Locate a helper CLI binary across `PATH` and sandbox/sbin prefixes (`/app`, `/sbin`, `/usr/sbin`).
+pub fn find_cli_tool(name: &str) -> OsString {
+    if let Some(paths) = env::var_os("PATH") {
+        for dir in env::split_paths(&paths) {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return candidate.into_os_string();
+            }
+        }
+    }
+    for prefix in ["/app/bin", "/app/sbin", "/usr/sbin", "/sbin", "/usr/bin"] {
+        let candidate = PathBuf::from(prefix).join(name);
+        if candidate.is_file() {
+            return candidate.into_os_string();
+        }
+    }
+    OsString::from(name)
+}
 
 use crate::bootrecords::{
     BR_FAT32FD_0X3F0, BR_FAT32FD_0X52, BR_FAT32NT_0X1800, BR_FAT32NT_0X3F0, BR_FAT32NT_0X52,
@@ -183,7 +204,15 @@ pub fn install_syslinux_on_fd(
 
 /// Build GRUB i386-pc post-MBR `core.img` (sector-aligned) and MBR bootstrap bytes (`boot.img[0..440]`).
 pub fn prepare_grub_bios_mbr_image(fs_is_ntfs: bool) -> Result<(Vec<u8>, [u8; 440]), String> {
-    let boot_img_path = Path::new("/usr/lib/grub/i386-pc/boot.img");
+    let boot_img_path = [
+        "/app/lib/grub/i386-pc/boot.img",
+        "/usr/lib/grub/i386-pc/boot.img",
+        "/usr/share/grub2/i386-pc/boot.img",
+    ]
+    .iter()
+    .map(Path::new)
+    .find(|p| p.is_file())
+    .unwrap_or_else(|| Path::new("/usr/lib/grub/i386-pc/boot.img"));
     let boot_bytes = fs::read(boot_img_path)
         .map_err(|e| format!("Failed to read {}: {e}", boot_img_path.display()))?;
     if boot_bytes.len() < 440 {
@@ -257,7 +286,7 @@ pub fn format_ext4_persistence_on_fd(
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let root_dir = std::env::temp_dir().join(format!("oxiflash-ext4-root-{}-{seq}", std::process::id()));
     let _ = fs::remove_dir_all(&root_dir);
-    let mut cmd = Command::new("/sbin/mkfs.ext4");
+    let mut cmd = Command::new(find_cli_tool("mkfs.ext4"));
     cmd.args(["-F", "-q", "-L", label]);
     if write_debian_conf {
         fs::create_dir_all(&root_dir).map_err(|e| e.to_string())?;

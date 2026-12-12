@@ -1,6 +1,12 @@
 #!/bin/sh
-# Formatter and partitioning tools live in sbin on Debian/Linux Mint/Fedora.
+# Formatter and partitioning tools live in prefix bin/sbin and system sbin.
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-PATH="/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
+if [ -n "${APPDIR:-}" ]; then
+    PATH="$APPDIR/usr/bin:$APPDIR/usr/sbin:$APPDIR/usr/lib/oxiflash:/usr/sbin:/usr/bin:/sbin:/bin"
+elif [ -d /app/bin ]; then
+    PATH="/app/bin:/app/sbin:/app/lib/oxiflash:/usr/sbin:/usr/bin:/sbin:/bin"
+else
+    PATH="/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
+fi
 export PATH
 exec /usr/bin/python3 -EsB "$HERE/lib/oxiflash/launch.py" "$@"

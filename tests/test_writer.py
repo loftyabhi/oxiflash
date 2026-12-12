@@ -332,6 +332,74 @@ class RawImageTests(unittest.TestCase):
                 res = write_raw(fd, self.report, self.size, self.cancel, lambda *_: None, lambda: None, verify_mode="full")
             self.assertEqual(res.digest, hashlib.sha256(self.payload).hexdigest())
 
+    def test_open_target_uses_gio_dbus_without_udisks_typelib(self):
+        import types
+        from oxiflash.devices import Device
+        from oxiflash.writer import open_target
+
+        r_fd, w_fd = os.pipe()
+        os.close(w_fd)
+        dev = Device(
+            path=str(self.source),
+            model="FakeUSB",
+            size=self.size,
+            mounts=(),
+            identity="8:999/1",
+            serial="1234",
+            sector_size=512,
+        )
+        block_obj = "/org/freedesktop/UDisks2/block_devices/sdz"
+        managed = {
+            block_obj: {
+                "org.freedesktop.UDisks2.Block": {
+                    "DeviceNumber": os.stat(self.source).st_rdev,
+                    "HintSystem": False,
+                    "ReadOnly": False,
+                    "Drive": "/org/freedesktop/UDisks2/drives/fake",
+                }
+            }
+        }
+        calls = []
+
+        class FakeBus:
+            def call_sync(self, service, path, iface, method, args, ret_type, flags, timeout, canc):
+                calls.append((iface, method))
+                if method == "GetManagedObjects":
+                    return types.SimpleNamespace(unpack=lambda: (managed,))
+                return None
+
+            def call_with_unix_fd_list_sync(self, service, path, iface, method, args, ret_type, flags, timeout, fdlist, canc):
+                calls.append((iface, method))
+                return types.SimpleNamespace(unpack=lambda: (0,)), {0: r_fd}
+
+        fake_gio = types.SimpleNamespace(
+            BusType=types.SimpleNamespace(SYSTEM=1),
+            DBusCallFlags=types.SimpleNamespace(NONE=0),
+            bus_get_sync=lambda bus_type, canc: FakeBus(),
+        )
+        fake_glib = types.SimpleNamespace(
+            Variant=lambda sig, val: (sig, val),
+            VariantType=lambda sig: sig,
+        )
+        fake_repo = types.SimpleNamespace(Gio=fake_gio, GLib=fake_glib)
+        def fake_ioctl(fd, req, buf, mutate=False):
+            if req == 0x80081280:
+                buf[0] = 1
+            elif req == 0x80081272:
+                buf[0] = self.size
+            elif req == 0x1268:
+                buf[0] = 512
+
+        with patch.dict("sys.modules", {"gi": types.SimpleNamespace(repository=fake_repo), "gi.repository": fake_repo}):
+            with patch("oxiflash.writer.fcntl.ioctl", side_effect=fake_ioctl), \
+                 patch("oxiflash.writer.os.fstat", return_value=os.stat_result((0o060660, 0, 0, 1, 0, 0, 0, 0, 0, 0))), \
+                 patch("oxiflash.writer.os.major", return_value=8), \
+                 patch("oxiflash.writer.os.minor", return_value=999):
+                with open_target(dev, lambda: dev) as opened_fd:
+                    self.assertEqual(opened_fd, r_fd)
+        self.assertIn(("org.freedesktop.UDisks2.Block", "OpenDevice"), calls)
+        self.assertIn(("org.freedesktop.UDisks2.Block", "Rescan"), calls)
+
 
 if __name__ == "__main__":
     unittest.main()

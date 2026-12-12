@@ -21,7 +21,7 @@ jobs:
           sudo apt-get install -y \
             rustc cargo rust-clippy rustfmt \
             libwim-dev wimtools ntfs-3g 7zip dosfstools mtools syslinux grub-pc-bin e2fsprogs zstd unzip genisoimage fdisk util-linux gettext qemu-utils \
-            python3 python3-gi gir1.2-gtk-3.0 gir1.2-udisks-2.0 udisks2 xvfb \
+            python3 python3-gi gir1.2-gtk-3.0 udisks2 xvfb \
             rpm desktop-file-utils appstream
 
       - name: Build release Rust core
@@ -36,19 +36,10 @@ jobs:
       - name: Run Python unit & UI smoke tests (headless Xvfb)
         run: PATH=/usr/sbin:/usr/bin:/sbin:/bin xvfb-run -a /usr/bin/python3 -B -m unittest discover -s tests -v
 
-      - name: Download appimagetool
-        run: |
-          curl -fL -o "$RUNNER_TEMP/appimagetool-x86_64.AppImage" \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x "$RUNNER_TEMP/appimagetool-x86_64.AppImage"
-
-      - name: Build .deb, .rpm, and .AppImage packages and validate metadata
+      - name: Build .deb and .rpm packages and validate metadata
         run: |
           PATH=/usr/sbin:/usr/bin:/sbin:/bin sh packaging/build-deb.sh
           PATH=/usr/sbin:/usr/bin:/sbin:/bin bash packaging/rpm/build-rpm.sh
-          APPIMAGETOOL="$RUNNER_TEMP/appimagetool-x86_64.AppImage" APPIMAGE_EXTRACT_AND_RUN=1 \
-            PATH=/usr/sbin:/usr/bin:/sbin:/bin bash packaging/appimage/build-appimage.sh
-          (cd dist && rm -f SHA256SUMS.txt && sha256sum *.deb *.rpm *.AppImage > SHA256SUMS.txt)
           sh -n packaging/build-deb.sh
           bash -n packaging/rpm/build-rpm.sh
           bash -n packaging/appimage/build-appimage.sh
@@ -57,10 +48,9 @@ jobs:
           dpkg-deb -c dist/oxiflash_*_amd64.deb | grep oxiflash-core
           rpm -qp --info dist/oxiflash-*.rpm
           rpm -qlp dist/oxiflash-*.rpm | grep oxiflash-core
-          APPIMAGE_EXTRACT_AND_RUN=1 ./dist/OxiFlash-x86_64.AppImage --version
           cat dist/SHA256SUMS.txt
 
-      - name: Upload x86_64 release artifacts
+      - name: Upload x86_64 .deb and .rpm artifacts
         uses: actions/upload-artifact@v4
         with:
           name: oxiflash-linux-x86_64
@@ -83,11 +73,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ./oxiflash_*_amd64.deb xvfb xauth dbus-x11 x11-utils libgtk-3-bin
 
-      - name: Check installed commands, AppImage, and launch desktop entry
+      - name: Check installed commands and launch desktop entry
         run: |
           test "$(/usr/bin/oxiflash --version)" = "OxiFlash $(dpkg-query -W -f='${Version}' oxiflash)"
-          chmod +x ./release/OxiFlash-x86_64.AppImage
-          APPIMAGE_EXTRACT_AND_RUN=1 ./release/OxiFlash-x86_64.AppImage --version
           /usr/lib/oxiflash/oxiflash-core --bench-sha256 1
           cd "$RUNNER_TEMP"
           xvfb-run -a dbus-run-session -- bash -eu <<'CHECK'
@@ -103,6 +91,128 @@ jobs:
           exit 1
           CHECK
 
+  build-appimage:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Ubuntu 22.04 AppImage bundling dependencies
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwim-dev wimtools ntfs-3g p7zip-full dosfstools mtools e2fsprogs zstd unzip xz-utils \
+            python3 python3-gi gir1.2-gtk-3.0 libgtk-3-0 librsvg2-common patchelf file \
+            desktop-file-utils appstream
+
+      - name: Download linuxdeploy, gtk plugin, and appimagetool
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          curl -fL -o "$RUNNER_TEMP/tools/linuxdeploy-x86_64.AppImage" \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -fL -o "$RUNNER_TEMP/tools/linuxdeploy-plugin-gtk" \
+            https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh
+          curl -fL -o "$RUNNER_TEMP/tools/appimagetool-x86_64.AppImage" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/tools/"*
+
+      - name: Build self-contained Ubuntu 22.04 AppImage
+        run: |
+          BUNDLE_RUNTIME=1 \
+          LINUXDEPLOY="$RUNNER_TEMP/tools/linuxdeploy-x86_64.AppImage" \
+          LINUXDEPLOY_GTK_PLUGIN="$RUNNER_TEMP/tools/linuxdeploy-plugin-gtk" \
+          APPIMAGETOOL="$RUNNER_TEMP/tools/appimagetool-x86_64.AppImage" \
+          APPIMAGE_EXTRACT_AND_RUN=1 \
+          PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH \
+            bash packaging/appimage/build-appimage.sh
+
+      - name: Test portable AppImage inside bare Ubuntu 22.04 container
+        run: |
+          docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/dist:/dist:ro" ubuntu:22.04 \
+            /dist/OxiFlash-x86_64.AppImage --version
+          docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/dist:/dist:ro" ubuntu:22.04 \
+            bash -eu -c '
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb x11-utils dbus-x11 >/dev/null
+              xvfb-run -a dbus-run-session -- bash -eu <<'CHECK'
+              /dist/OxiFlash-x86_64.AppImage &
+              pid=$!
+              for attempt in $(seq 1 50); do
+                window=$(xwininfo -root -tree | awk '/"OxiFlash [0-9]/ {print $1; exit}')
+                if [[ -n "$window" ]] && xwininfo -id "$window" | grep -q "Map State: IsViewable"; then
+                  kill "$pid" 2>/dev/null || true
+                  exit 0
+                fi
+                sleep 0.2
+              done
+              xwininfo -root -tree
+              kill "$pid" 2>/dev/null || true
+              exit 1
+              CHECK
+            '
+
+      - name: Upload portable AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oxiflash-appimage-x86_64
+          path: dist/*.AppImage
+
+  build-flatpak:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Flatpak toolchain and Flathub runtime
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder xvfb xauth dbus-x11 x11-utils
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub \
+            org.gnome.Platform//50 \
+            org.gnome.Sdk//50 \
+            org.freedesktop.Sdk.Extension.rust-stable//25.08 \
+            org.flatpak.Builder
+
+      - name: Build Flatpak repo and bundle
+        run: |
+          mkdir -p dist build-repo
+          flatpak-builder --user --force-clean --repo=build-repo build-dir packaging/flatpak/io.github.loftyabhi.OxiFlash.yml
+          flatpak build-bundle build-repo dist/OxiFlash-x86_64.flatpak io.github.loftyabhi.OxiFlash
+
+      - name: Lint and smoke-test Flatpak app and sandboxed tools
+        run: |
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo build-repo
+          flatpak install --user -y dist/OxiFlash-x86_64.flatpak
+          flatpak run io.github.loftyabhi.OxiFlash --version
+          flatpak run --command=sh io.github.loftyabhi.OxiFlash -c \
+            'for t in oxiflash-core lsblk mkfs.fat mcopy mkfs.ntfs ntfscp mkfs.ext4 wimlib-imagex; do command -v "$t"; done'
+          xvfb-run -a dbus-run-session -- bash -eu <<'CHECK'
+          flatpak run io.github.loftyabhi.OxiFlash &
+          for attempt in {1..50}; do
+            window=$(xwininfo -root -tree | awk '/"OxiFlash [0-9]/ {print $1; exit}')
+            if [[ -n "$window" ]] && xwininfo -id "$window" | grep -q 'Map State: IsViewable'; then
+              flatpak kill io.github.loftyabhi.OxiFlash || true
+              exit 0
+            fi
+            sleep 0.2
+          done
+          xwininfo -root -tree
+          flatpak kill io.github.loftyabhi.OxiFlash || true
+          exit 1
+          CHECK
+
+      - name: Upload Flatpak bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oxiflash-flatpak-x86_64
+          path: dist/*.flatpak
+
   build-arm64:
     runs-on: ubuntu-24.04-arm
     steps:
@@ -116,7 +226,7 @@ jobs:
           sudo apt-get install -y \
             rustc cargo \
             libwim-dev wimtools ntfs-3g 7zip dosfstools mtools e2fsprogs zstd unzip genisoimage fdisk util-linux gettext qemu-utils \
-            python3 python3-gi gir1.2-gtk-3.0 gir1.2-udisks-2.0 udisks2
+            python3 python3-gi gir1.2-gtk-3.0 udisks2
 
       - name: Build and test Rust core on ARM64
         run: |
@@ -139,7 +249,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-and-test, install-package, build-arm64]
+    needs: [build-and-test, install-package, build-appimage, build-flatpak, build-arm64]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -147,6 +257,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: oxiflash-linux-x86_64
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: oxiflash-appimage-x86_64
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: oxiflash-flatpak-x86_64
           path: dist
 
       - uses: actions/download-artifact@v4
@@ -161,12 +281,12 @@ jobs:
         run: |
           cd dist
           rm -f SHA256SUMS.txt
-          sha256sum *.deb *.rpm *.AppImage > SHA256SUMS.txt
+          sha256sum *.deb *.rpm *.AppImage *.flatpak > SHA256SUMS.txt
           cat SHA256SUMS.txt
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" *.deb *.rpm *.AppImage SHA256SUMS.txt --clobber
+            gh release upload "${GITHUB_REF_NAME}" *.deb *.rpm *.AppImage *.flatpak SHA256SUMS.txt --clobber
           else
-            gh release create "${GITHUB_REF_NAME}" *.deb *.rpm *.AppImage SHA256SUMS.txt \
+            gh release create "${GITHUB_REF_NAME}" *.deb *.rpm *.AppImage *.flatpak SHA256SUMS.txt \
               --title "OxiFlash ${GITHUB_REF_NAME}" \
               --generate-notes
           fi
