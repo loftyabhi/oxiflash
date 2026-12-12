@@ -934,9 +934,66 @@ def open_target(device, confirm_current):
         identity = f"{os.major(st.st_rdev)}:{os.minor(st.st_rdev)}/{seq[0]}"
         if not stat.S_ISBLK(st.st_mode) or identity != device.identity or size[0] != device.size:
             raise ValueError("USB identity changed. Select and confirm the device again.")
-        if sector[0] != 512:
-            raise ValueError("This writer currently supports 512-byte logical sectors.")
+        if sector[0] not in (512, 4096) or sector[0] != device.sector_size:
+            raise ValueError(f"Unsupported or mismatched logical sector size ({sector[0]} bytes).")
         yield fd
     finally:
         os.close(fd)
+    block.call_rescan_sync(empty, None)
+
+
+@contextlib.contextmanager
+def open_partition(device, part_number, confirm_current):
+    """Rescan the target device via UDisks2 and open GPT partition `part_number` exclusively rw."""
+    import gi
+
+    gi.require_version("UDisks", "2.0")
+    from gi.repository import GLib, UDisks
+
+    empty = GLib.Variant("a{sv}", {})
+    client = UDisks.Client.new_sync(None)
+    current = confirm_current()
+    block = client.get_block_for_dev(os.stat(current.path).st_rdev)
+    if not block or block.props.hint_system or block.props.read_only:
+        raise ValueError("The selected device is unavailable, protected or read-only.")
+    block.call_rescan_sync(empty, None)
+
+    part_block = None
+    part_obj = None
+    deadline = time.monotonic() + 8.0
+    while time.monotonic() < deadline:
+        client.settle()
+        obj = client.get_object(block.get_object().get_object_path())
+        table = obj.get_partition_table() if obj else None
+        if table:
+            for pobj_path in table.props.partitions:
+                pobj = client.get_object(pobj_path)
+                pinfo = pobj.get_partition() if pobj else None
+                if pinfo and pinfo.props.number == part_number:
+                    part_obj = pobj
+                    part_block = pobj.get_block()
+                    break
+        if part_block is not None:
+            break
+        time.sleep(0.2)
+
+    if part_block is None or part_obj is None:
+        raise ValueError(f"Partition {part_number} on {current.path} was not detected after GPT rescan.")
+
+    pfs = part_obj.get_filesystem()
+    if pfs and pfs.props.mount_points:
+        pfs.call_unmount_sync(empty, None)
+
+    pinfo = part_obj.get_partition()
+    p_offset = int(pinfo.props.offset)
+    p_size = int(pinfo.props.size)
+    flags = GLib.Variant("a{sv}", {"flags": GLib.Variant("i", os.O_EXCL | os.O_CLOEXEC)})
+    result = part_block.call_open_device_sync("rw", flags, None, None)
+    handle, descriptors = result[-2:]
+    pfd = descriptors.get(handle.get_handle())
+    del descriptors, result
+    try:
+        yield pfd, p_offset, p_size
+    finally:
+        os.close(pfd)
     block.call_rescan_sync(empty, None)

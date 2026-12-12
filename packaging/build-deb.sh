@@ -6,7 +6,9 @@ mkdir -p "$out"
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 
-install -Dm644 "$repo/packaging/control" "$stage/DEBIAN/control"
+mkdir -p "$stage/DEBIAN"
+arch=${DEB_ARCH:-$(dpkg --print-architecture)}
+sed "s/^Architecture:.*/Architecture: $arch/" "$repo/packaging/control" > "$stage/DEBIAN/control"
 install -Dm755 "$repo/packaging/oxiflash" "$stage/usr/bin/oxiflash"
 for mod in "$repo/oxiflash/"*.py; do
     install -Dm644 "$mod" "$stage/usr/lib/oxiflash/oxiflash/$(basename -- "$mod")"
@@ -24,9 +26,14 @@ cargo build --release --target-dir "$target_dir" --manifest-path "$repo/rust/oxi
 install -Dm755 "$target_dir/release/oxiflash-core" "$stage/usr/lib/oxiflash/oxiflash-core"
 
 install -Dm644 "$repo/assets/uefi-ntfs.img" "$stage/usr/share/oxiflash/uefi-ntfs.img"
+for fd_file in "$repo/assets/freedos/"*; do
+    [ -f "$fd_file" ] || continue
+    install -Dm644 "$fd_file" "$stage/usr/share/oxiflash/freedos/$(basename -- "$fd_file")"
+done
 install -Dm644 "$repo/assets/oxiflash.png" "$stage/usr/share/icons/hicolor/512x512/apps/oxiflash.png"
 install -Dm644 "$repo/assets/oxiflash.png" "$stage/usr/share/pixmaps/oxiflash.png"
 install -Dm644 "$repo/packaging/oxiflash.desktop" "$stage/usr/share/applications/oxiflash.desktop"
+install -Dm644 "$repo/packaging/io.github.loftyabhi.OxiFlash.metainfo.xml" "$stage/usr/share/metainfo/io.github.loftyabhi.OxiFlash.metainfo.xml"
 install -Dm644 "$repo/packaging/copyright" "$stage/usr/share/doc/oxiflash/copyright"
 install -Dm644 "$repo/LICENSE" "$stage/usr/share/doc/oxiflash/LICENSE"
 install -Dm644 "$repo/README.md" "$stage/usr/share/doc/oxiflash/README.md"

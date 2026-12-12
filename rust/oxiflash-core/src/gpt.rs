@@ -18,6 +18,16 @@ pub const LINUX_DATA_GUID: [u8; 16] = [
     0xaf, 0x3d, 0xc6, 0x0f, 0x83, 0x84, 0x72, 0x47, 0x8e, 0x79, 0x3d, 0x69, 0xd8, 0x47, 0x7d, 0xe4,
 ];
 
+/// EFI System Partition GUID: C12A7328-F81F-11D2-BA4B-00A0C93EC93B.
+pub const EFI_SYSTEM_GUID: [u8; 16] = [
+    0x28, 0x73, 0x2a, 0xc1, 0x1f, 0xf8, 0xd2, 0x11, 0xba, 0x4b, 0x00, 0xa0, 0xc9, 0x3e, 0xc9, 0x3b,
+];
+
+/// Microsoft Reserved Partition GUID: E3C9E316-0B5C-4DB8-817D-F92DF00215AE.
+pub const MSR_GUID: [u8; 16] = [
+    0x16, 0xe3, 0xc9, 0xe3, 0x5c, 0x0b, 0xb8, 0x4d, 0x81, 0x7d, 0xf9, 0x2d, 0xf0, 0x02, 0x15, 0xae,
+];
+
 /// GPT attribute bit 63: prevent automatic drive letter assignment (used for UEFI:NTFS).
 pub const GPT_ATTR_NO_DRIVE_LETTER: u64 = 1u64 << 63;
 
@@ -67,26 +77,50 @@ pub fn crc32(data: &[u8]) -> u32 {
     !crc
 }
 
+pub fn validate_sector_size(sector_size: u64) -> Result<u64, String> {
+    if matches!(sector_size, 512 | 4096) {
+        Ok(sector_size)
+    } else {
+        Err(format!("Unsupported logical sector size {sector_size}; expected 512 or 4096"))
+    }
+}
+
 /// Build 1 MiB primary header+entries region (at offset 0) and 1 MiB backup region (at disk_bytes - 1 MiB).
 pub fn build_gpt_layout(disk_bytes: u64, disk_guid: [u8; 16], partitions: &[GptPartitionSpec]) -> Result<GptLayout, String> {
-    if disk_bytes < 4 * MIB || disk_bytes % SECTOR_SIZE != 0 {
-        return Err("Disk size must be at least 4 MiB and 512-byte sector aligned".into());
+    build_gpt_layout_with_sector_size(disk_bytes, disk_guid, partitions, SECTOR_SIZE)
+}
+
+/// Build 1 MiB primary and backup GPT tables parameterized by logical sector size (`512` or `4096`).
+pub fn build_gpt_layout_with_sector_size(
+    disk_bytes: u64,
+    disk_guid: [u8; 16],
+    partitions: &[GptPartitionSpec],
+    sector_size: u64,
+) -> Result<GptLayout, String> {
+    validate_sector_size(sector_size)?;
+    if disk_bytes < 4 * MIB || disk_bytes % sector_size != 0 {
+        return Err(format!(
+            "Disk size must be at least 4 MiB and {sector_size}-byte sector aligned"
+        ));
     }
     if partitions.is_empty() || partitions.len() > 128 {
         return Err("GPT partition count must be between 1 and 128".into());
     }
 
-    let total_lbas = disk_bytes / SECTOR_SIZE;
-    let first_usable_lba = 34u64;
-    let last_usable_lba = total_lbas - 34;
+    let ssz = sector_size as usize;
+    let total_lbas = disk_bytes / sector_size;
+    let entry_bytes = 128usize * 128;
+    let entry_lbas = (entry_bytes as u64) / sector_size;
+    let first_usable_lba = 2 + entry_lbas;
+    let last_usable_lba = total_lbas - 2 - entry_lbas;
     for p in partitions {
         if p.start_lba < first_usable_lba || p.end_lba_inclusive > last_usable_lba || p.start_lba > p.end_lba_inclusive {
             return Err("Partition LBA bounds fall outside usable GPT area".into());
         }
     }
 
-    // 128 entries * 128 bytes = 16384 bytes (32 LBAs).
-    let mut entries = vec![0u8; 128 * 128];
+    // 128 entries * 128 bytes = 16384 bytes (32 LBAs at 512B, 4 LBAs at 4096B).
+    let mut entries = vec![0u8; entry_bytes];
     for (idx, p) in partitions.iter().enumerate() {
         let e = &mut entries[idx * 128..(idx + 1) * 128];
         e[0..16].copy_from_slice(&p.type_guid);
@@ -133,15 +167,15 @@ pub fn build_gpt_layout(disk_bytes: u64, disk_guid: [u8; 16], partitions: &[GptP
     };
 
     let pri_hdr = build_header(1, total_lbas - 1, 2);
-    primary[512..1024].copy_from_slice(&pri_hdr);
-    primary[1024..1024 + entries.len()].copy_from_slice(&entries);
+    primary[ssz..ssz + 512].copy_from_slice(&pri_hdr);
+    primary[2 * ssz..2 * ssz + entries.len()].copy_from_slice(&entries);
 
     // Backup region spans [disk_bytes - 1 MiB .. disk_bytes]; backup entries end 1 sector before end.
     let mut backup = vec![0u8; MIB as usize];
-    let entries_offset = MIB as usize - 512 - entries.len();
+    let entries_offset = MIB as usize - ssz - entries.len();
     backup[entries_offset..entries_offset + entries.len()].copy_from_slice(&entries);
-    let bak_hdr = build_header(total_lbas - 1, 1, total_lbas - 33);
-    backup[MIB as usize - 512..MIB as usize].copy_from_slice(&bak_hdr);
+    let bak_hdr = build_header(total_lbas - 1, 1, total_lbas - 1 - entry_lbas);
+    backup[MIB as usize - ssz..MIB as usize - ssz + 512].copy_from_slice(&bak_hdr);
 
     Ok(GptLayout {
         disk_bytes,

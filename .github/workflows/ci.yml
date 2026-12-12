@@ -18,7 +18,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             rustc cargo rust-clippy rustfmt \
-            libwim-dev wimtools ntfs-3g 7zip dosfstools mtools syslinux grub-pc-bin e2fsprogs zstd unzip genisoimage fdisk util-linux gettext \
+            libwim-dev wimtools ntfs-3g 7zip dosfstools mtools syslinux grub-pc-bin e2fsprogs zstd unzip genisoimage fdisk util-linux gettext qemu-utils \
             python3 python3-gi gir1.2-gtk-3.0 gir1.2-udisks-2.0 udisks2 xvfb
 
       - name: Build release Rust core
@@ -33,9 +33,12 @@ jobs:
       - name: Run Python unit & UI smoke tests (headless Xvfb)
         run: PATH=/usr/sbin:/usr/bin:/sbin:/bin xvfb-run -a /usr/bin/python3 -B -m unittest discover -s tests -v
 
-      - name: Build Debian package and SHA-256 checksum
+      - name: Build Debian package and verify packaging recipes
         run: |
           PATH=/usr/sbin:/usr/bin:/sbin:/bin sh packaging/build-deb.sh
+          sh -n packaging/build-deb.sh
+          bash -n packaging/appimage/build-appimage.sh
+          /usr/bin/python3 -c 'import xml.etree.ElementTree as ET; ET.parse("packaging/io.github.loftyabhi.OxiFlash.metainfo.xml")'
           dpkg-deb -c dist/oxiflash_*_amd64.deb | grep oxiflash-core
           cat dist/SHA256SUMS.txt
 

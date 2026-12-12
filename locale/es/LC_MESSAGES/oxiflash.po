@@ -1,24 +1,115 @@
 msgid ""
 msgstr ""
+"Project-Id-Version: oxiflash 0.4.0\n"
+"PO-Revision-Date: 2026-12-12 09:40+0530\n"
+"Last-Translator: OxiFlash Contributors <loftyabhi@users.noreply.github.com>\n"
+"Language-Team: OxiFlash Translators <loftyabhi@users.noreply.github.com>\n"
 "Language: es\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
 msgid "Drive Properties"
 msgstr "Propiedades de la unidad"
 
+msgid "Refresh USB devices"
+msgstr "Actualizar dispositivos USB"
+
+msgid "_Device"
+msgstr "_Dispositivo"
+
+msgid "Compute image checksums (MD5, SHA-1, SHA-256, SHA-512)"
+msgstr "Calcular sumas de comprobación (MD5, SHA-1, SHA-256, SHA-512)"
+
+msgid "SELECT"
+msgstr "SELECCIONAR"
+
+msgid "_Boot selection"
+msgstr "Elección de _arranque"
+
+msgid "_Image option"
+msgstr "Opción de _imagen"
+
+msgid "_Partition scheme"
+msgstr "Esquema de _partición"
+
+msgid "_Target system"
+msgstr "Sistema _destino"
+
+msgid "0 MB"
+msgstr "0 MB"
+
+msgid "Persistent _partition size"
+msgstr "Tamaño de _partición persistente"
+
+msgid "Show advanced drive properties"
+msgstr "Mostrar propiedades avanzadas de unidad"
+
+msgid "List USB Hard Drives"
+msgstr "Listar discos duros USB"
+
 msgid "Format Options"
 msgstr "Opciones de formato"
+
+msgid "_Volume label"
+msgstr "_Etiqueta del volumen"
+
+msgid "_File system"
+msgstr "Sistema de _archivos"
+
+msgid "_Cluster size"
+msgstr "Tamaño de _clúster"
+
+msgid "Show advanced format options"
+msgstr "Mostrar opciones avanzadas de formato"
+
+msgid "Verification: Full SHA-256 readback (Recommended)"
+msgstr "Verificación: Lectura completa SHA-256 (Recomendado)"
+
+msgid "Verification: Fast boot + sample check"
+msgstr "Verificación: Arranque rápido y muestras"
+
+msgid "Verification: Flush only (No readback)"
+msgstr "Verificación: Solo vaciar caché (Sin lectura)"
+
+msgid "Check device for bad blocks"
+msgstr "Buscar bloques dañados en el dispositivo"
+
+msgid "1 pass"
+msgstr "1 pasada"
+
+msgid "2 passes"
+msgstr "2 pasadas"
+
+msgid "3 passes"
+msgstr "3 pasadas"
+
+msgid "4 passes"
+msgstr "4 pasadas"
+
+msgid "Optional publisher SHA-256"
+msgstr "SHA-256 opcional del editor"
+
+msgid "Checks a private copy of the image before opening the USB. Requires temporary space equal to the image size."
+msgstr "Comprueba una copia privada antes de abrir el USB. Requiere espacio temporal igual al tamaño de la imagen."
+
+msgid "Load checksum…"
+msgstr "Cargar suma…"
+
+msgid "Expected source SHA-256"
+msgstr "SHA-256 de origen esperado"
 
 msgid "Status"
 msgstr "Estado"
 
-msgid "Settings"
-msgstr "Ajustes"
+msgid "Ready"
+msgstr "Listo"
 
 msgid "About"
 msgstr "Acerca de"
+
+msgid "Settings"
+msgstr "Ajustes"
 
 msgid "Log"
 msgstr "Registro"
@@ -29,20 +120,182 @@ msgstr "EMPEZAR"
 msgid "CLOSE"
 msgstr "CERRAR"
 
-msgid "CANCEL"
-msgstr "CANCELAR"
+msgid "Clear"
+msgstr "Limpiar"
+
+msgid "Save"
+msgstr "Guardar"
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Save Log"
+msgstr "Guardar registro"
 
 msgid "Cancel"
 msgstr "Cancelar"
 
+msgid "About OxiFlash"
+msgstr "Acerca de OxiFlash"
+
+msgid "License"
+msgstr "Licencia"
+
 msgid "OK"
 msgstr "Aceptar"
 
-msgid "Ready"
-msgstr "Listo"
+msgid "Create verified bootable Windows and Linux USB drives on Linux."
+msgstr "Crea unidades USB arrancables verificadas de Windows y Linux en Linux."
 
-msgid "Check device for bad blocks"
-msgstr "Buscar bloques dañados en el dispositivo"
+msgid "Independent Linux port inspired by Rufus by Pete Batard.\nDistributed under the GNU General Public License v3 or later.\nThird-party tools: UEFI:NTFS, wimlib, ntfs-3g, 7-Zip, dosfstools, mtools, util-linux."
+msgstr "Adaptación independiente para Linux inspirada en Rufus de Pete Batard.\nDistribuido bajo GNU General Public License v3 o posterior.\nHerramientas de terceros: UEFI:NTFS, wimlib, ntfs-3g, 7-Zip, dosfstools, mtools, util-linux."
 
-msgid "Persistent _partition size"
-msgstr "Tamaño de _partición persistente"
+msgid "Temporary staging folder ({:.1f} GiB free):"
+msgstr "Carpeta temporal de preparación ({:.1f} GiB libres):"
+
+msgid "Select temporary directory"
+msgstr "Seleccionar carpeta temporal"
+
+msgid "Use system default"
+msgstr "Usar predeterminada del sistema"
+
+msgid "Interface language (full window updates on restart):"
+msgstr "Idioma de la interfaz (la ventana completa se actualiza al reiniciar):"
+
+msgid "Checksums"
+msgstr "Sumas de comprobación"
+
+msgid "Computing checksums…"
+msgstr "Calculando sumas…"
+
+msgid "Done"
+msgstr "Hecho"
+
+msgid "Load checksum file"
+msgstr "Cargar archivo de comprobación"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Mounted at {}"
+msgstr "Montado en {}"
+
+msgid "Unmounted"
+msgstr "Desmontado"
+
+msgid "Select a USB drive."
+msgstr "Seleccione una unidad USB."
+
+msgid "No eligible USB drives found."
+msgstr "No se encontraron unidades USB válidas."
+
+msgid "Image exceeds the available device capacity."
+msgstr "La imagen supera la capacidad disponible del dispositivo."
+
+msgid "Direct writing requires a whole number of logical sectors."
+msgstr "La escritura directa requiere un número entero de sectores lógicos."
+
+msgid "Preview only. This mode/filesystem combination is not yet writable."
+msgstr "Solo vista previa. Esta combinación aún no admite escritura."
+
+msgid "Unsupported logical sector size (requires 512 or 4096 bytes)."
+msgstr "Tamaño de sector lógico no compatible (requiere 512 o 4096 bytes)."
+
+msgid "Legacy BIOS MBR or unaligned DD images are unsupported on 4Kn drives; choose GPT."
+msgstr "BIOS heredado MBR o imágenes DD no alineadas no son compatibles en discos 4Kn; elija GPT."
+
+msgid "Non bootable"
+msgstr "No arrancable"
+
+msgid "FreeDOS"
+msgstr "FreeDOS"
+
+msgid "Disk or ISO image (Please select)"
+msgstr "Imagen ISO o disco (Seleccionar)"
+
+msgid "Direct disk image (DD)"
+msgstr "Imagen de disco directa (DD)"
+
+msgid "Scanning boot image…"
+msgstr "Analizando imagen…"
+
+msgid "Scanning image…"
+msgstr "Analizando…"
+
+msgid "Select a boot image"
+msgstr "Seleccionar una imagen de arranque"
+
+msgid "Boot images (*.iso, *.img, *.dd, *.vhd, *.vhdx, *.qcow2, *.gz, *.xz, *.zst, *.zip)"
+msgstr "Imágenes de arranque (*.iso, *.img, *.dd, *.vhd, *.vhdx, *.qcow2, *.gz, *.xz, *.zst, *.zip)"
+
+msgid "Stopped"
+msgstr "Detenido"
+
+msgid "Windows To Go Edition"
+msgstr "Edición de Windows To Go"
+
+msgid "Select Windows edition to install:"
+msgstr "Seleccione la edición de Windows a instalar:"
+
+msgid "Windows User Experience"
+msgstr "Experiencia de usuario de Windows"
+
+msgid "Customize Windows installation:"
+msgstr "Personalizar instalación de Windows:"
+
+msgid "Remove requirement for 4GB+ RAM, Secure Boot and TPM 2.0"
+msgstr "Eliminar el requisito de 4 GB+ de RAM, Arranque seguro y TPM 2.0"
+
+msgid "Remove requirement for an online Microsoft account"
+msgstr "Eliminar el requisito de una cuenta de Microsoft en línea"
+
+msgid "Create a local account with username:"
+msgstr "Crear una cuenta local con nombre de usuario:"
+
+msgid "Disable data collection (Skip privacy questions)"
+msgstr "Desactivar recopilación de datos (Omitir preguntas de privacidad)"
+
+msgid "Disable BitLocker automatic device encryption"
+msgstr "Desactivar el cifrado automático de BitLocker"
+
+msgid "WARNING: ALL DATA ON DEVICE '{}' WILL BE DESTROYED."
+msgstr "ADVERTENCIA: TODOS LOS DATOS DEL DISPOSITIVO '{}' SERÁN DESTRUIDOS."
+
+msgid "Erase and write"
+msgstr "Borrar y escribir"
+
+msgid "CANCEL"
+msgstr "CANCELAR"
+
+msgid "Preparing installer"
+msgstr "Preparando instalador"
+
+msgid "Checking source SHA-256"
+msgstr "Comprobando SHA-256 de origen"
+
+msgid "Opening the selected drive"
+msgstr "Abriendo la unidad seleccionada"
+
+msgid "Opening NTFS OS partition on target drive"
+msgstr "Abriendo partición NTFS del sistema operativo"
+
+msgid "Written"
+msgstr "Escrito"
+
+msgid "Verified"
+msgstr "Verificado"
+
+msgid "Cancel active write?"
+msgstr "¿Cancelar escritura activa?"
+
+msgid "Cancelling while writing will leave incomplete media on the USB drive."
+msgstr "Cancelar durante la escritura dejará el USB incompleto."
+
+msgid "Continue writing"
+msgstr "Continuar escribiendo"
+
+msgid "Cancel write"
+msgstr "Cancelar escritura"
+
+msgid "Cancelling - Please wait…"
+msgstr "Cancelando - Espere…"

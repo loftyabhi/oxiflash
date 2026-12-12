@@ -13,6 +13,7 @@ pub const ROOT_CLUSTER: u32 = 2;
 
 #[derive(Clone, Debug)]
 pub struct Fat32Geometry {
+    pub sector_size: u64,
     pub volume_bytes: u64,
     pub total_sectors: u32,
     pub sectors_per_cluster: u8,
@@ -24,36 +25,54 @@ pub struct Fat32Geometry {
 
 /// Select Rufus-compatible FAT32 sectors-per-cluster for a partition size.
 pub fn default_sectors_per_cluster(volume_bytes: u64) -> u8 {
+    default_sectors_per_cluster_for_sector(volume_bytes, SECTOR_SIZE)
+}
+
+/// Select Rufus-compatible FAT32 sectors-per-cluster parameterized by logical sector size.
+pub fn default_sectors_per_cluster_for_sector(volume_bytes: u64, sector_size: u64) -> u8 {
     let mib = 1u64 << 20;
     let gib = 1u64 << 30;
-    if volume_bytes < 64 * mib {
-        1
+    let target_cluster = if volume_bytes < 64 * mib {
+        512
     } else if volume_bytes < 128 * mib {
-        2
+        1024
     } else if volume_bytes < 256 * mib {
-        4
+        2048
     } else if volume_bytes < 8 * gib {
-        8
+        4096
     } else if volume_bytes < 16 * gib {
-        16
+        8192
     } else if volume_bytes < 32 * gib {
-        32
+        16384
     } else {
-        64
-    }
+        32768
+    };
+    (target_cluster.max(sector_size) / sector_size) as u8
 }
 
 pub fn compute_fat32_geometry(volume_bytes: u64, hidden_sectors: u32, spc_override: Option<u8>) -> Result<Fat32Geometry, String> {
-    if volume_bytes < 33 * (1 << 20) || volume_bytes % SECTOR_SIZE != 0 {
+    compute_fat32_geometry_with_sector_size(volume_bytes, hidden_sectors, spc_override, SECTOR_SIZE)
+}
+
+pub fn compute_fat32_geometry_with_sector_size(
+    volume_bytes: u64,
+    hidden_sectors: u32,
+    spc_override: Option<u8>,
+    sector_size: u64,
+) -> Result<Fat32Geometry, String> {
+    if !matches!(sector_size, 512 | 4096) {
+        return Err(format!("Unsupported FAT32 sector size {sector_size}"));
+    }
+    if volume_bytes < 33 * (1 << 20) || volume_bytes % sector_size != 0 {
         return Err("FAT32 partition must be at least 33 MiB and sector-aligned".into());
     }
-    let total_sectors_u64 = volume_bytes / SECTOR_SIZE;
+    let total_sectors_u64 = volume_bytes / sector_size;
     if total_sectors_u64 > u32::MAX as u64 {
         return Err("FAT32 partition exceeds 2 TiB limit".into());
     }
     let total_sectors = total_sectors_u64 as u32;
 
-    let mut spc = spc_override.unwrap_or_else(|| default_sectors_per_cluster(volume_bytes));
+    let mut spc = spc_override.unwrap_or_else(|| default_sectors_per_cluster_for_sector(volume_bytes, sector_size));
     let mut fat_sectors = 1u32;
     let mut total_clusters;
 
@@ -62,14 +81,14 @@ pub fn compute_fat32_geometry(volume_bytes: u64, hidden_sectors: u32, spc_overri
         for _ in 0..8 {
             let data_sectors = total_sectors.saturating_sub(RESERVED_SECTORS as u32 + 2 * fat_sectors);
             let clusters = data_sectors / spc as u32;
-            let needed = ((clusters + 2) * 4 + 511) / 512;
+            let needed = ((clusters as u64 + 2) * 4).div_ceil(sector_size) as u32;
             if needed == fat_sectors {
                 converged = true;
                 break;
             }
             fat_sectors = needed;
         }
-        let data_sectors = total_sectors - RESERVED_SECTORS as u32 - 2 * fat_sectors;
+        let data_sectors = total_sectors.saturating_sub(RESERVED_SECTORS as u32 + 2 * fat_sectors);
         total_clusters = data_sectors / spc as u32;
         if converged && total_clusters >= 65525 {
             break;
@@ -82,12 +101,13 @@ pub fn compute_fat32_geometry(volume_bytes: u64, hidden_sectors: u32, spc_overri
         }
     }
     let _ = hidden_sectors;
-    let data_start_byte = (RESERVED_SECTORS + 2 * fat_sectors as u64) * SECTOR_SIZE;
+    let data_start_byte = (RESERVED_SECTORS + 2 * fat_sectors as u64) * sector_size;
     Ok(Fat32Geometry {
+        sector_size,
         volume_bytes,
         total_sectors,
         sectors_per_cluster: spc,
-        cluster_bytes: spc as u32 * SECTOR_SIZE as u32,
+        cluster_bytes: spc as u32 * sector_size as u32,
         fat_sectors,
         data_start_byte,
         total_clusters,
@@ -125,11 +145,12 @@ pub fn build_reserved_region(
     free_clusters: u32,
     next_free: u32,
 ) -> Vec<u8> {
-    let mut rsvd = vec![0u8; (RESERVED_SECTORS * SECTOR_SIZE) as usize];
+    let ssz = geom.sector_size as usize;
+    let mut rsvd = vec![0u8; RESERVED_SECTORS as usize * ssz];
     let bpb = &mut rsvd[0..512];
     bpb[0..3].copy_from_slice(&[0xeb, 0x58, 0x90]);
     bpb[3..11].copy_from_slice(b"MSDOS5.0");
-    bpb[11..13].copy_from_slice(&(SECTOR_SIZE as u16).to_le_bytes());
+    bpb[11..13].copy_from_slice(&(ssz as u16).to_le_bytes());
     bpb[13] = geom.sectors_per_cluster;
     bpb[14..16].copy_from_slice(&(RESERVED_SECTORS as u16).to_le_bytes());
     bpb[16] = 2; // NumFATs
@@ -150,7 +171,7 @@ pub fn build_reserved_region(
     bpb[510] = 0x55;
     bpb[511] = 0xaa;
 
-    let fsinfo = &mut rsvd[512..1024];
+    let fsinfo = &mut rsvd[ssz..ssz + 512];
     fsinfo[0..4].copy_from_slice(&0x4161_5252u32.to_le_bytes());
     fsinfo[484..488].copy_from_slice(&0x6141_7272u32.to_le_bytes());
     fsinfo[488..492].copy_from_slice(&free_clusters.to_le_bytes());
@@ -158,7 +179,7 @@ pub fn build_reserved_region(
     fsinfo[508..512].copy_from_slice(&0xaa55_0000u32.to_le_bytes());
 
     // Backup boot sector at sector 6 & backup FSInfo at sector 7.
-    rsvd.copy_within(0..1024, 6 * 512);
+    rsvd.copy_within(0..2 * ssz, 6 * ssz);
     rsvd
 }
 
@@ -364,7 +385,7 @@ impl StreamingFat32Builder {
             self.next_cluster,
         );
 
-        let fat_bytes = self.geom.fat_sectors as usize * SECTOR_SIZE as usize;
+        let fat_bytes = self.geom.fat_sectors as usize * self.geom.sector_size as usize;
         let dir_bytes = (self.dir_clusters_end - ROOT_CLUSTER) as usize * self.geom.cluster_bytes as usize;
         let total = rsvd.len() + 2 * fat_bytes + dir_bytes;
         let mut out = vec![0u8; total];
@@ -612,5 +633,16 @@ mod tests {
             assert_eq!(out.stdout, b"LONG_NAME_PAYLOAD");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fat32_geometry_rejects_oversized_misaligned_and_undersized_volumes() {
+        assert!(compute_fat32_geometry(1024 * 1024, 2048, None).is_err());
+        assert!(compute_fat32_geometry(64 * (1 << 20) + 123, 2048, None).is_err());
+        assert!(compute_fat32_geometry_with_sector_size(128 * (1 << 20), 256, None, 4096).is_err());
+        assert!(compute_fat32_geometry_with_sector_size(64 * (1 << 20), 256, None, 1024).is_err());
+        let g4k = compute_fat32_geometry_with_sector_size(270 * (1 << 20), 256, None, 4096).unwrap();
+        assert_eq!(g4k.sector_size, 4096);
+        assert!(g4k.total_clusters >= 65525);
     }
 }

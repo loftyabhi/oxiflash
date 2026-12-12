@@ -15,9 +15,15 @@ from oxiflash import __app_name__, __version__
 from oxiflash.checksums import checked_source, compute_checksums, load_sha256, normalize_sha256
 from oxiflash.devices import cluster_sizes, current_target, format_cluster_label, scan
 from oxiflash.i18n import SUPPORTED_LANGUAGES, _, load_saved_language, save_language, set_language
-from oxiflash.images import inspect_image, sanitize_label
-from oxiflash.rust_backend import run_bad_blocks, run_rust_write, supports_rust_write
-from oxiflash.writer import Cancelled, MIB, checkpoint, open_target, stage, write_and_verify, write_raw
+from oxiflash.images import find_freedos_dir, freedos_image, inspect_image, nonbootable_image, sanitize_label
+from oxiflash.rust_backend import (
+    apply_rust_wtg_partition,
+    inspect_wim_editions,
+    run_bad_blocks,
+    run_rust_write,
+    supports_rust_write,
+)
+from oxiflash.writer import Cancelled, MIB, checkpoint, open_partition, open_target, stage, write_and_verify, write_raw
 from oxiflash.wue import WindowsOptions, sanitize_username
 
 
@@ -90,9 +96,6 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
     root.pack_start(dev_row, False, False, 0)
 
     boot_display = Gtk.ComboBoxText()
-    boot_display.append("none", _("Disk or ISO image (Please select)"))
-    boot_display.set_active_id("none")
-    boot_display.set_sensitive(False)
     hash_btn = Gtk.Button(label="#")
     hash_btn.set_tooltip_text(_("Compute image checksums (MD5, SHA-1, SHA-256, SHA-512)"))
     hash_btn.set_sensitive(False)
@@ -467,16 +470,28 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         can_write = bool(image and mode and image.can_write(mode, filesystem, scheme or "GPT"))
         persist_mib = int(persist_scale.get_value()) if persist_scale.get_sensitive() else 0
 
+        sector_sz = selected.sector_size if selected else 512
         fits = False
         if selected and image:
             margin = 3 if filesystem == "NTFS" else 2
-            needed = max(image.bytes, 64 * MIB) + persist_mib * MIB
+            min_vol = (
+                148 * MIB
+                if mode == "Windows To Go"
+                else (260 * MIB if (sector_sz == 4096 and filesystem == "FAT32" and not raw) else 64 * MIB)
+            )
+            needed = max(image.bytes, min_vol) + persist_mib * MIB
             fits = (
                 image.bytes <= selected.size
                 if raw
                 else (selected.size // MIB - margin) * MIB >= needed
             )
-        eligible = selected and selected.sector_size == 512 and fits and can_write
+        sector_ok = bool(selected and selected.sector_size in (512, 4096))
+        if selected and selected.sector_size == 4096:
+            if raw and image and image.bytes % 4096 != 0:
+                sector_ok = False
+            if image and scheme == "MBR" and (image.boot_kind == "freedos" or (not raw and image.boot_kind == "" and mode == "ISO extraction")):
+                sector_ok = False
+        eligible = selected and sector_ok and fits and can_write
         checksum_error = None
         if expected_hash.get_text().strip():
             try:
@@ -501,12 +516,14 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
             parts.append(image.preview(mode, filesystem, scheme))
             if selected and not fits:
                 parts.append(_("Image exceeds the available device capacity."))
-            if raw and image.bytes % 512:
-                parts.append(_("Direct writing requires a whole number of 512-byte sectors."))
+            if raw and selected and image.bytes % (selected.sector_size or 512):
+                parts.append(_("Direct writing requires a whole number of logical sectors."))
             if mode and not can_write:
                 parts.append(_("Preview only. This mode/filesystem combination is not yet writable."))
-            if selected and selected.sector_size != 512:
-                parts.append(_("Writing requires 512-byte logical sectors."))
+            if selected and selected.sector_size not in (512, 4096):
+                parts.append(_("Unsupported logical sector size (requires 512 or 4096 bytes)."))
+            elif selected and not sector_ok:
+                parts.append(_("Legacy BIOS MBR or unaligned DD images are unsupported on 4Kn drives; choose GPT."))
         if checksum_error:
             parts.append(checksum_error)
         preview.set_text("\n".join(parts))
@@ -628,26 +645,51 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
             updating_controls = False
         update_targets()
 
-    def finished_inspect(report, error):
-        nonlocal image, custom_label, updating_controls
-        select_btn.set_sensitive(True)
-        if error:
-            image = None
-            hash_btn.set_sensitive(False)
+    def populate_boot_display(active_id="none", img_name=None):
+        nonlocal updating_controls
+        prev_upd = updating_controls
+        updating_controls = True
+        try:
             boot_display.remove_all()
+            boot_display.append("nonboot", _("Non bootable"))
+            if find_freedos_dir() is not None:
+                boot_display.append("freedos", _("FreeDOS"))
             boot_display.append("none", _("Disk or ISO image (Please select)"))
-            boot_display.set_active_id("none")
-            preview.set_text(error)
-            append_log(f"Image inspection failed: {error}")
-            return False
+            if img_name:
+                boot_display.append("img", img_name)
+            boot_display.set_active_id(active_id)
+            boot_display.set_sensitive(cancel is None)
+        finally:
+            updating_controls = prev_upd
 
-        image = report
-        hash_row.set_sensitive(True)
+    def clear_image_controls():
+        nonlocal image, custom_label, updating_controls
+        image = None
         custom_label = False
-        hash_btn.set_sensitive(True)
-        boot_display.remove_all()
-        boot_display.append("img", report.path.name)
-        boot_display.set_active_id("img")
+        expected_hash.set_text("")
+        hash_row.set_sensitive(False)
+        hash_btn.set_sensitive(False)
+        updating_controls = True
+        try:
+            for box in (modes, schemes, targets, filesystems, clusters):
+                box.remove_all()
+                box.set_sensitive(False)
+            vol_entry.set_text("")
+            vol_entry.set_sensitive(False)
+            persist_scale.set_value(0)
+            persist_scale.set_sensitive(False)
+            persist_val.set_text(_("0 MB"))
+        finally:
+            updating_controls = False
+
+    def apply_report(report, active_boot_id, img_name=None):
+        nonlocal image, custom_label, updating_controls
+        image = report
+        is_file_image = getattr(report, "boot_kind", "") == ""
+        hash_row.set_sensitive(is_file_image)
+        hash_btn.set_sensitive(is_file_image)
+        custom_label = False
+        populate_boot_display(active_boot_id, img_name=img_name)
         updating_controls = True
         try:
             modes.remove_all()
@@ -659,33 +701,43 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
             modes.set_sensitive(len(report.modes) > 1)
         finally:
             updating_controls = False
-        append_log(f"Selected image: {report.path} ({report.bytes / MIB:.1f} MiB, type={report.archive_type or 'raw'})")
         update_schemes()
+
+    def on_boot_selection_changed(*_args):
+        if updating_controls:
+            return
+        bid = boot_display.get_active_id()
+        if bid == "nonboot":
+            expected_hash.set_text("")
+            apply_report(nonbootable_image(), "nonboot")
+            append_log("Boot selection: Non bootable (empty format)")
+        elif bid == "freedos":
+            expected_hash.set_text("")
+            apply_report(freedos_image(), "freedos")
+            append_log("Boot selection: FreeDOS 1.4")
+        elif bid == "none":
+            clear_image_controls()
+            update_preview()
+
+    def finished_inspect(report, error):
+        select_btn.set_sensitive(True)
+        if error:
+            clear_image_controls()
+            populate_boot_display("none")
+            preview.set_text(error)
+            append_log(f"Image inspection failed: {error}")
+            return False
+
+        apply_report(report, "img", img_name=report.path.name)
+        append_log(f"Selected image: {report.path} ({report.bytes / MIB:.1f} MiB, type={report.archive_type or 'raw'})")
         return False
 
     def load_image(filename):
-        nonlocal image
         if not filename:
             return
-        image = None
-        expected_hash.set_text("")
-        hash_row.set_sensitive(False)
-        hash_btn.set_sensitive(False)
+        clear_image_controls()
+        boot_display.set_sensitive(False)
         select_btn.set_sensitive(False)
-        modes.remove_all()
-        modes.set_sensitive(False)
-        schemes.remove_all()
-        schemes.set_sensitive(False)
-        targets.remove_all()
-        targets.set_sensitive(False)
-        filesystems.remove_all()
-        filesystems.set_sensitive(False)
-        clusters.remove_all()
-        clusters.set_sensitive(False)
-        vol_entry.set_sensitive(False)
-        persist_scale.set_value(0)
-        persist_scale.set_sensitive(False)
-        persist_val.set_text(_("0 MB"))
         start.set_sensitive(False)
         preview.set_text(_("Scanning boot image…"))
         progress_bar.set_text(_("Scanning image…"))
@@ -709,10 +761,10 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         )
         dlg.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Open"), Gtk.ResponseType.ACCEPT)
         flt = Gtk.FileFilter()
-        flt.set_name(_("Boot images (*.iso, *.img, *.dd, *.vhd, *.gz, *.xz, *.zst, *.zip)"))
+        flt.set_name(_("Boot images (*.iso, *.img, *.dd, *.vhd, *.vhdx, *.qcow2, *.gz, *.xz, *.zst, *.zip)"))
         flt.add_custom(
             Gtk.FileFilterFlags.FILENAME,
-            lambda info, _: Path(info.filename).suffix.lower() in (".iso", ".img", ".dd", ".vhd", ".gz", ".xz", ".zst", ".zip"),
+            lambda info, _: Path(info.filename).suffix.lower() in (".iso", ".img", ".dd", ".vhd", ".vhdx", ".qcow2", ".vdi", ".vmdk", ".gz", ".xz", ".zst", ".zip"),
             None,
         )
         dlg.add_filter(flt)
@@ -755,12 +807,13 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         nonlocal cancel, dirty_write
         cancel = None
         dirty_write = False
-        for widget in (select_btn, fixed, refresh, verify_combo, badblocks_check, settings_btn):
+        for widget in (select_btn, boot_display, fixed, refresh, verify_combo, badblocks_check, settings_btn):
             widget.set_sensitive(True)
         badblocks_passes.set_sensitive(badblocks_check.get_active())
         if image:
-            hash_row.set_sensitive(True)
-            hash_btn.set_sensitive(True)
+            is_file_image = getattr(image, "boot_kind", "") == ""
+            hash_row.set_sensitive(is_file_image)
+            hash_btn.set_sensitive(is_file_image)
             modes.set_sensitive(len(image.modes) > 1)
             schemes.set_sensitive(len(image.partition_schemes(modes.get_active_id())) > 1)
             targets.set_sensitive(len(image.target_systems(modes.get_active_id(), schemes.get_active_id())) > 1)
@@ -785,6 +838,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         allow_fixed = fixed.get_active()
         mode = modes.get_active_id()
         raw = mode == "DD image"
+        wtg = mode == "Windows To Go"
         scheme = schemes.get_active_id() or "GPT"
         filesystem = filesystems.get_active_id() or "FAT32"
         vol_label = sanitize_label(vol_entry.get_text(), filesystem)
@@ -793,6 +847,40 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         check_bad_blocks = badblocks_check.get_active()
         bb_passes = int(badblocks_passes.get_active_id() or "1")
         persistence_mib = int(persist_scale.get_value()) if persist_scale.get_sensitive() else 0
+
+        wim_index = 1
+        if wtg:
+            try:
+                editions = inspect_wim_editions(report.path)
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                err = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.ERROR,
+                                        buttons=Gtk.ButtonsType.OK, text=str(exc))
+                err.run()
+                err.destroy()
+                return
+            if len(editions) > 1:
+                ed_dlg = Gtk.Dialog(title=_("Windows To Go Edition"), transient_for=window, modal=True)
+                ed_dlg.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("OK"), Gtk.ResponseType.OK)
+                ed_dlg.set_default_response(Gtk.ResponseType.OK)
+                ed_box = ed_dlg.get_content_area()
+                ed_box.set_border_width(14)
+                ed_box.set_spacing(8)
+                ed_box.pack_start(Gtk.Label(label=_("Select Windows edition to install:"), xalign=0), False, False, 0)
+                ed_combo = Gtk.ComboBoxText()
+                for idx, sz_bytes, name in editions:
+                    gib = sz_bytes / (1024**3)
+                    ed_combo.append(str(idx), f"{idx}: {name} ({gib:.1f} GiB)" if sz_bytes else f"{idx}: {name}")
+                ed_combo.set_active(0)
+                ed_box.pack_start(ed_combo, False, False, 0)
+                ed_dlg.show_all()
+                ed_resp = ed_dlg.run()
+                chosen_idx = int(ed_combo.get_active_id() or str(editions[0][0]))
+                ed_dlg.destroy()
+                if ed_resp != Gtk.ResponseType.OK:
+                    return
+                wim_index = chosen_idx
+            elif editions:
+                wim_index = editions[0][0]
 
         win_options = None
         if report.windows and not raw:
@@ -876,7 +964,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
         cancel = Event()
         dirty_write = False
         token = cancel
-        for widget in (combo, fixed, refresh, select_btn, hash_btn, hash_row, modes, schemes, targets,
+        for widget in (combo, boot_display, fixed, refresh, select_btn, hash_btn, hash_row, modes, schemes, targets,
                        filesystems, clusters, vol_entry, persist_scale, verify_combo, badblocks_check,
                        badblocks_passes, settings_btn, start):
             widget.set_sensitive(False)
@@ -913,7 +1001,13 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                         progress(phase, 0)
                         source = checked_source(report, expected, work, token, lambda f: progress(phase, f))
                         append_log(f"Source SHA-256 matched: {expected}")
-                    use_rust = supports_rust_write(raw, scheme=scheme, filesystem=filesystem)
+                    use_rust = supports_rust_write(
+                        raw,
+                        scheme=scheme,
+                        filesystem=filesystem,
+                        boot_kind=getattr(report, "boot_kind", ""),
+                        mode=mode or "",
+                    )
                     staged = None
                     if not raw and not use_rust:
                         staged = stage(
@@ -929,6 +1023,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                             log=append_log,
                         )
                     progress(_("Opening the selected drive"), None)
+                    staged_wim = work / "install.wim"
                     with open_target(device, confirm_current) as fd:
                         if check_bad_blocks:
                             bb_res = run_bad_blocks(
@@ -962,6 +1057,10 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                                 win_options=win_options,
                                 log=append_log,
                                 persistence_mib=persistence_mib,
+                                mode=mode or "",
+                                wim_index=wim_index,
+                                wtg_layout_only=wtg,
+                                staged_wim_path=staged_wim if wtg else None,
                             )
                         elif raw:
                             res = write_raw(
@@ -972,6 +1071,25 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
                             res = write_and_verify(
                                 fd, staged, token, progress, first_write,
                                 verify_mode=verify_mode, log=append_log,
+                            )
+                    if wtg:
+                        progress(_("Opening NTFS OS partition on target drive"), None)
+                        with open_partition(device, 3, confirm_current) as (p3_fd, p3_off, p3_sz):
+                            res = apply_rust_wtg_partition(
+                                p3_fd,
+                                staged_wim,
+                                p3_off,
+                                p3_sz,
+                                device,
+                                work,
+                                token,
+                                progress,
+                                first_write,
+                                wim_index=wim_index,
+                                volume_label=vol_label,
+                                verify_mode=verify_mode,
+                                win_options=win_options,
+                                log=append_log,
                             )
             except Exception as exc:
                 reason = "Cancelled." if isinstance(exc, Cancelled) else str(exc)
@@ -1051,6 +1169,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
     hash_btn.connect("clicked", open_checksum_dialog)
     expected_hash.connect("changed", update_preview)
     load_hash.connect("clicked", choose_checksum)
+    boot_display.connect("changed", on_boot_selection_changed)
     select_btn.connect("clicked", choose_image)
     start.connect("clicked", begin)
     close_btn.connect("clicked", on_close_or_cancel)
@@ -1066,6 +1185,7 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
     persist_scale.connect("value-changed", on_persistence_changed)
     window.connect("destroy", Gtk.main_quit)
 
+    populate_boot_display("none")
     reload()
     window.show_all()
     if initial_image:

@@ -19,10 +19,12 @@ use oxiflash_core::devices::{scan, verify_opened_block_fd, Device};
 use oxiflash_core::gpt::MIB;
 use oxiflash_core::pipeline::{CancelToken, PipelineResult, VerifyMode, WriteError};
 use oxiflash_core::sha256::{hash_subchunks_parallel, to_hex, Sha256};
+use oxiflash_core::wim::inspect_wim_images;
 use oxiflash_core::writer::{
-    write_iso_to_target, write_raw_fd_stream, write_raw_image, write_raw_image_with_limit,
-    write_tree_to_gpt_fat32, IsoWriteSpec, PartitionScheme, RawSourceSpec, TargetFilesystem,
-    WindowsCustomization, WriteConfig,
+    apply_windows_to_go_partition, write_format_target, write_iso_to_target, write_raw_fd_stream,
+    write_raw_image, write_raw_image_with_limit, write_tree_to_gpt_fat32, write_windows_to_go,
+    FormatSpec, IsoWriteSpec, PartitionScheme, RawSourceSpec, TargetFilesystem,
+    WindowsCustomization, WriteConfig, WtgWriteSpec,
 };
 
 const SIGINT: i32 = 2;
@@ -102,6 +104,9 @@ fn parse_fingerprint(s: &str) -> (u64, u64, i64, i64) {
 enum CliOp {
     Raw,
     Iso,
+    Format,
+    Wtg,
+    WtgApply,
     BadBlocks,
 }
 
@@ -120,8 +125,9 @@ fn parse_fs(arg: &str) -> TargetFilesystem {
     match arg.to_ascii_lowercase().as_str() {
         "fat32" => TargetFilesystem::Fat32,
         "ntfs" => TargetFilesystem::Ntfs,
+        "ext4" => TargetFilesystem::Ext4,
         other => {
-            eprintln!("ERROR Unknown filesystem '{other}', expected fat32|ntfs");
+            eprintln!("ERROR Unknown filesystem '{other}', expected fat32|ntfs|ext4");
             std::process::exit(2);
         }
     }
@@ -141,6 +147,7 @@ struct WriteCliArgs {
     scheme: PartitionScheme,
     filesystem: TargetFilesystem,
     uefi_ntfs: Option<PathBuf>,
+    freedos_dir: Option<PathBuf>,
     label: String,
     spc: Option<u8>,
     autounattend: Option<PathBuf>,
@@ -148,6 +155,11 @@ struct WriteCliArgs {
     force_direct: bool,
     passes: u8,
     persistence_mib: u64,
+    sector_size: u64,
+    wim_index: u32,
+    wtg_layout_only: bool,
+    staged_wim: Option<PathBuf>,
+    part_start_lba: u64,
 }
 
 fn require_val(args: &[String], idx: &mut usize, flag: &str) -> String {
@@ -172,6 +184,7 @@ fn parse_write_cli(args: &[String], require_source: bool) -> WriteCliArgs {
     let mut scheme = PartitionScheme::Gpt;
     let mut filesystem = TargetFilesystem::Fat32;
     let mut uefi_ntfs = None;
+    let mut freedos_dir = None;
     let mut label = "OXIFLASH".to_string();
     let mut spc = None;
     let mut autounattend = None;
@@ -179,6 +192,11 @@ fn parse_write_cli(args: &[String], require_source: bool) -> WriteCliArgs {
     let mut force_direct = false;
     let mut passes: u8 = 1;
     let mut persistence_mib: u64 = 0;
+    let mut sector_size: u64 = 512;
+    let mut wim_index: u32 = 1;
+    let mut wtg_layout_only = false;
+    let mut staged_wim = None;
+    let mut part_start_lba: u64 = 0;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -196,6 +214,7 @@ fn parse_write_cli(args: &[String], require_source: bool) -> WriteCliArgs {
             "--scheme" => scheme = parse_scheme(&require_val(args, &mut i, "--scheme")),
             "--fs" => filesystem = parse_fs(&require_val(args, &mut i, "--fs")),
             "--uefi-ntfs" => uefi_ntfs = Some(PathBuf::from(require_val(args, &mut i, "--uefi-ntfs"))),
+            "--freedos-dir" => freedos_dir = Some(PathBuf::from(require_val(args, &mut i, "--freedos-dir"))),
             "--label" => label = require_val(args, &mut i, "--label"),
             "--spc" => spc = Some(require_val(args, &mut i, "--spc").parse().expect("valid spc")),
             "--autounattend" => autounattend = Some(PathBuf::from(require_val(args, &mut i, "--autounattend"))),
@@ -203,6 +222,11 @@ fn parse_write_cli(args: &[String], require_source: bool) -> WriteCliArgs {
             "--force-direct" => force_direct = true,
             "--passes" => passes = require_val(args, &mut i, "--passes").parse().expect("valid passes"),
             "--persistence-mib" => persistence_mib = require_val(args, &mut i, "--persistence-mib").parse().expect("valid persistence-mib"),
+            "--sector-size" => sector_size = require_val(args, &mut i, "--sector-size").parse().expect("valid sector-size"),
+            "--wim-index" => wim_index = require_val(args, &mut i, "--wim-index").parse().expect("valid wim-index"),
+            "--wtg-layout-only" => wtg_layout_only = true,
+            "--staged-wim" => staged_wim = Some(PathBuf::from(require_val(args, &mut i, "--staged-wim"))),
+            "--part-start-lba" => part_start_lba = require_val(args, &mut i, "--part-start-lba").parse().expect("valid part-start-lba"),
             other => {
                 eprintln!("ERROR Unknown option: {other}");
                 std::process::exit(2);
@@ -241,6 +265,7 @@ fn parse_write_cli(args: &[String], require_source: bool) -> WriteCliArgs {
         scheme,
         filesystem,
         uefi_ntfs,
+        freedos_dir,
         label,
         spc,
         autounattend,
@@ -248,6 +273,11 @@ fn parse_write_cli(args: &[String], require_source: bool) -> WriteCliArgs {
         force_direct,
         passes,
         persistence_mib,
+        sector_size,
+        wim_index,
+        wtg_layout_only,
+        staged_wim,
+        part_start_lba,
     }
 }
 
@@ -261,7 +291,7 @@ fn verify_cli_target_if_required(cli: &WriteCliArgs) {
             identity: identity.clone(),
             serial: cli.serial.clone(),
             members: Vec::new(),
-            sector_size: 512,
+            sector_size: cli.sector_size as u32,
         };
         if let Err(e) = verify_opened_block_fd(cli.target_fd, &dev) {
             eprintln!("ERROR Target identity verification failed: {e}");
@@ -302,7 +332,7 @@ fn finish_write_result(res: Result<PipelineResult, WriteError>) -> ! {
 }
 
 fn run_write_command(op: CliOp, args: &[String]) -> ! {
-    let cli = parse_write_cli(args, op != CliOp::BadBlocks);
+    let cli = parse_write_cli(args, matches!(op, CliOp::Raw | CliOp::Iso | CliOp::Wtg | CliOp::WtgApply));
     verify_cli_target_if_required(&cli);
 
     let cancel = CancelToken::new();
@@ -322,6 +352,7 @@ fn run_write_command(op: CliOp, args: &[String]) -> ! {
             passes: cli.passes,
             cancel,
             force_direct_regular: cli.force_direct,
+            sector_size: cli.sector_size,
         };
         match run_bad_blocks(cli.target_fd, cli.disk_bytes, &bcfg, on_first, on_prog) {
             Ok(r) => {
@@ -348,6 +379,7 @@ fn run_write_command(op: CliOp, args: &[String]) -> ! {
         force_direct_regular: cli.force_direct,
         volume_label: cli.label,
         sectors_per_cluster: cli.spc,
+        sector_size: cli.sector_size,
     };
 
     let res = match op {
@@ -414,6 +446,44 @@ fn run_write_command(op: CliOp, args: &[String]) -> ! {
                 on_prog,
             )
         }
+        CliOp::Format => {
+            let spec = FormatSpec {
+                scheme: cli.scheme,
+                filesystem: cli.filesystem,
+                freedos_dir: cli.freedos_dir,
+            };
+            write_format_target(cli.target_fd, cli.disk_bytes, &spec, &cfg, on_first, on_prog)
+        }
+        CliOp::Wtg => {
+            let src = cli.source.expect("source path validated");
+            let spec = WtgWriteSpec {
+                wim_index: cli.wim_index,
+                unattend_xml_path: cli.autounattend,
+                layout_only: cli.wtg_layout_only,
+                staged_wim_out: cli.staged_wim,
+                part_start_lba: cli.part_start_lba,
+            };
+            write_windows_to_go(cli.target_fd, &src, cli.disk_bytes, &spec, &cfg, on_first, on_prog)
+        }
+        CliOp::WtgApply => {
+            let src = cli.source.expect("source WIM path validated");
+            let spec = WtgWriteSpec {
+                wim_index: cli.wim_index,
+                unattend_xml_path: cli.autounattend,
+                layout_only: false,
+                staged_wim_out: None,
+                part_start_lba: cli.part_start_lba,
+            };
+            apply_windows_to_go_partition(
+                cli.target_fd,
+                &src,
+                cli.disk_bytes,
+                &spec,
+                &cfg,
+                on_first,
+                on_prog,
+            )
+        }
         CliOp::BadBlocks => unreachable!(),
     };
     finish_write_result(res);
@@ -423,7 +493,7 @@ fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
         eprintln!(
-            "Usage:\n  oxiflash-core --list [--include-fixed]\n  oxiflash-core --write-raw --target-fd <fd> --source <path> --disk-bytes <n> ...\n  oxiflash-core --write-iso --target-fd <fd> --source <iso> --disk-bytes <n> [--scheme gpt|mbr] [--fs fat32|ntfs] [--uefi-ntfs <img_path>] ...\n  oxiflash-core --bad-blocks --target-fd <fd> --disk-bytes <n> [--passes 1..4] ...\n  oxiflash-core --bench-sha256 <size_mib>\n  oxiflash-core --bench-raw <src_img> <target_file> [fast|full|off]\n  oxiflash-core --bench-tree <src_dir> <target_file> <size_mib> [fast|full|off]"
+            "Usage:\n  oxiflash-core --list [--include-fixed]\n  oxiflash-core --inspect-wim <iso_or_wim>\n  oxiflash-core --write-raw --target-fd <fd> --source <path> --disk-bytes <n> ...\n  oxiflash-core --write-iso --target-fd <fd> --source <iso> --disk-bytes <n> [--scheme gpt|mbr] [--fs fat32|ntfs] [--uefi-ntfs <img_path>] ...\n  oxiflash-core --windows-to-go --target-fd <fd> --source <iso_or_wim> --disk-bytes <n> [--wim-index <n>] ...\n  oxiflash-core --wtg-apply --target-fd <p3_fd> --source <wim> --disk-bytes <part_bytes> --part-start-lba <lba> ...\n  oxiflash-core --format-only --target-fd <fd> --disk-bytes <n> [--scheme gpt|mbr] [--fs fat32|ntfs|ext4] [--freedos-dir <dir>] ...\n  oxiflash-core --bad-blocks --target-fd <fd> --disk-bytes <n> [--passes 1..4] ..."
         );
         std::process::exit(2);
     }
@@ -431,7 +501,27 @@ fn main() {
     match args[1].as_str() {
         "--write-raw" => run_write_command(CliOp::Raw, &args[2..]),
         "--write-iso" | "--write-iso-fat32" => run_write_command(CliOp::Iso, &args[2..]),
+        "--windows-to-go" => run_write_command(CliOp::Wtg, &args[2..]),
+        "--wtg-apply" => run_write_command(CliOp::WtgApply, &args[2..]),
+        "--format-only" => run_write_command(CliOp::Format, &args[2..]),
         "--bad-blocks" => run_write_command(CliOp::BadBlocks, &args[2..]),
+        "--inspect-wim" => {
+            let Some(path) = args.get(2) else {
+                eprintln!("ERROR Missing path for --inspect-wim");
+                std::process::exit(2);
+            };
+            match inspect_wim_images(PathBuf::from(path).as_path()) {
+                Ok(editions) => {
+                    for ed in editions {
+                        println!("WIM_IMAGE {}\t{}\t{}", ed.index, ed.total_bytes, ed.name.replace('\t', " "));
+                    }
+                }
+                Err(e) => {
+                    eprintln!("ERROR {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         "--list" => {
             let include_fixed = args.iter().any(|a| a == "--include-fixed");
             match scan(include_fixed) {

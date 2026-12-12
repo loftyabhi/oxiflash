@@ -2,6 +2,16 @@
 
 All notable changes to OxiFlash are documented in this file.
 
+## [0.4.0] - 2026-12-12
+
+### Highlights
+- **Dynamic Virtual Disk Streaming (`oxiflash/nbd_stream.py`):** Added unprivileged `qemu-nbd` NBD Unix-socket streaming into `oxiflash-core` for `.vhdx`, `.qcow2`, `.vmdk`, `.vdi`, and dynamic/differencing `.vhd` images with zero temporary file staging.
+- **FreeDOS 1.4 & Non-bootable Format-Only Mode (`mbr.rs`, `writer.rs`, `ui.py`):** Enabled **Non bootable** (`FAT32`/`NTFS`/`ext4` on GPT/MBR) and **FreeDOS** (bundled `assets/freedos/` + FreeDOS VBR + LBA MBR, booted to `COM1` under QEMU SeaBIOS) in the Boot selection control.
+- **Native 4K Logical Sector (`4Kn`) Support:** Parameterized `gpt.rs`, `fat32.rs`, `ntfs.rs`, `mbr.rs`, `badblocks.rs`, `devices.rs`, `writer.rs`, and `UEFI:NTFS` repacking for `512` and `4096`-byte logical sectors; verified with `/sbin/fdisk -b 4096` and QEMU OVMF on `scsi-hd logical_block_size=4096`.
+- **UEFI Windows To Go (`bcd.rs`, `wim.rs`, `writer.rs`, `ui.py`):** Pure-Rust `regf` `BCD` hive generator (`QualifiedPartition` GPT device verified against real Win11 `bootmgfw.efi`), `~9 ms` WIM/ESD edition inspection from ISO extents, and GPT `ESP + MSR + NTFS` WTG deployment (`WIMLIB_EXTRACT_FLAG_NTFS`).
+- **Direct CLI Write Subcommands & Multi-Distro Packaging:** Added `oxiflash write` / `list` / `inspect` in `oxiflash/__main__.py`, multi-arch `amd64`/`arm64` `.deb` build support, AppStream `.metainfo.xml`, `packaging/appimage/build-appimage.sh`, `packaging/aur/PKGBUILD` + `.SRCINFO`, and `packaging/flatpak/io.github.loftyabhi.OxiFlash.yml`.
+- **Localization & Security Hardening:** Populated complete 97-string `gettext` `.po`/`.mo` translations (`es`, `fr`, `de`, `hi` + `locale/CONTRIBUTING.md`) and added malformed-input/boundary tests across `iso.rs`, `fat32.rs`, `ntfs.rs`, and `wim.rs`.
+
 ## [0.3.0] - 2026-12-10
 
 ### Highlights

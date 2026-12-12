@@ -534,6 +534,7 @@ fn test_bad_blocks_passes_and_cancellation() {
         passes: 1,
         cancel: cancel_tok,
         force_direct_regular: true,
+        ..Default::default()
     };
     let err = run_bad_blocks(target.as_raw_fd(), 8 * MIB, &cfg_cancel, || panic!("must not start"), |_, _| {})
         .unwrap_err();
@@ -1043,6 +1044,396 @@ fn test_write_raw_fd_stream_with_unknown_and_exact_size() {
     let mut actual = vec![0u8; 3 * MIB as usize];
     File::open(&dst_path).unwrap().read_exact(&mut actual).unwrap();
     assert_eq!(actual, payload);
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[test]
+fn test_nonbootable_format_fat32_ntfs_ext4() {
+    use oxiflash_core::writer::{write_format_target, FormatSpec};
+
+    let work = temp_dir("format-only");
+    let disk_bytes = 64 * MIB;
+    let cfg = WriteConfig {
+        verify_mode: VerifyMode::Full,
+        volume_label: "DATA_VOL".into(),
+        ..Default::default()
+    };
+
+    for (name, scheme, fs_kind) in [
+        ("gpt_fat32.img", PartitionScheme::Gpt, TargetFilesystem::Fat32),
+        ("gpt_ntfs.img", PartitionScheme::Gpt, TargetFilesystem::Ntfs),
+        ("mbr_ext4.img", PartitionScheme::Mbr, TargetFilesystem::Ext4),
+        ("gpt_ext4.img", PartitionScheme::Gpt, TargetFilesystem::Ext4),
+    ] {
+        let path = work.join(name);
+        let f = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)
+            .unwrap();
+        f.set_len(disk_bytes).unwrap();
+        let spec = FormatSpec {
+            scheme,
+            filesystem: fs_kind,
+            freedos_dir: None,
+        };
+        let res = write_format_target(f.as_raw_fd(), disk_bytes, &spec, &cfg, || {}, |_, _| {})
+            .expect(name);
+        assert!(res.bytes_written > 0);
+        if Path::new("/sbin/sfdisk").exists() {
+            let sfd = Command::new("/sbin/sfdisk")
+                .args(["-J", path.to_str().unwrap()])
+                .output()
+                .unwrap();
+            assert!(sfd.status.success(), "{name}: {}", String::from_utf8_lossy(&sfd.stderr));
+            let json = String::from_utf8_lossy(&sfd.stdout);
+            assert!(
+                !json.contains("UEFI:NTFS"),
+                "Non-bootable format must not add UEFI:NTFS partition: {json}"
+            );
+        }
+    }
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[test]
+fn test_freedos_format_and_qemu_seabios_boot() {
+    use oxiflash_core::writer::{write_format_target, FormatSpec};
+
+    let assets_fd = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("assets/freedos");
+    assert!(assets_fd.join("KERNEL.SYS").is_file(), "assets/freedos/KERNEL.SYS missing");
+
+    let work = temp_dir("freedos-qemu");
+    let fd_src = work.join("freedos");
+    fs::create_dir_all(&fd_src).unwrap();
+    for entry in fs::read_dir(&assets_fd).unwrap() {
+        let e = entry.unwrap();
+        if e.file_type().unwrap().is_file() {
+            fs::copy(e.path(), fd_src.join(e.file_name())).unwrap();
+        }
+    }
+    fs::write(
+        fd_src.join("AUTOEXEC.BAT"),
+        b"@ECHO OFF\r\nCTTY COM1\r\nECHO OXIFLASH_FREEDOS_OK\r\n",
+    )
+    .unwrap();
+
+    let disk_bytes = 64 * MIB;
+    let img_path = work.join("freedos.img");
+    let f = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&img_path)
+        .unwrap();
+    f.set_len(disk_bytes).unwrap();
+
+    let cfg = WriteConfig {
+        verify_mode: VerifyMode::Full,
+        volume_label: "FREEDOS".into(),
+        ..Default::default()
+    };
+    let spec = FormatSpec {
+        scheme: PartitionScheme::Mbr,
+        filesystem: TargetFilesystem::Fat32,
+        freedos_dir: Some(fd_src),
+    };
+    write_format_target(f.as_raw_fd(), disk_bytes, &spec, &cfg, || {}, |_, _| {})
+        .expect("FreeDOS format");
+
+    let mut mbr = [0u8; 512];
+    File::open(&img_path).unwrap().read_exact(&mut mbr).unwrap();
+    assert_eq!(mbr[446], 0x80);
+    assert_eq!(mbr[450], 0x0C);
+    assert_eq!(&mbr[510..512], &[0x55, 0xAA]);
+
+    if which_exists("qemu-system-x86_64") {
+        let serial_log = work.join("freedos_serial.log");
+        let qout = Command::new("timeout")
+            .args([
+                "12",
+                "qemu-system-x86_64",
+                "-machine",
+                "pc",
+                "-m",
+                "64",
+                "-nodefaults",
+                "-display",
+                "none",
+                "-nic",
+                "none",
+                "-no-reboot",
+                "-serial",
+                &format!("file:{}", serial_log.display()),
+                "-drive",
+                &format!("if=ide,index=0,media=disk,format=raw,snapshot=on,file={}", img_path.display()),
+            ])
+            .output()
+            .unwrap();
+        let serial_txt = fs::read_to_string(&serial_log).unwrap_or_default();
+        assert!(
+            serial_txt.contains("OXIFLASH_FREEDOS_OK"),
+            "FreeDOS SeaBIOS serial missing marker (rc={:?}): {serial_txt}",
+            qout.status.code()
+        );
+    }
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[test]
+fn test_4kn_gpt_fat32_ntfs_and_qemu_ovmf_boot() {
+    let work = temp_dir("4kn-gpt");
+    let uefi_img = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/uefi-ntfs.img");
+    assert!(uefi_img.is_file(), "assets/uefi-ntfs.img missing");
+
+    // 1. 4Kn (4096-byte logical sectors) GPT + NTFS + UEFI:NTFS and GPT + FAT32
+    let iso_root = work.join("iso");
+    fs::create_dir_all(iso_root.join("efi/boot")).unwrap();
+    let efi_bin = iso_root.join("efi/boot/bootx64.efi");
+    let has_binutils = which_exists("as") && which_exists("ld");
+    if has_binutils {
+        let asm_path = work.join("probe4k.s");
+        let obj_path = work.join("probe4k.o");
+        fs::write(
+            &asm_path,
+            ".text\n.globl probe\nprobe:\n  lea marker(%rip), %rsi\n  mov $0xe9, %dx\n1:\n  lodsb\n  test %al, %al\n  jz 2f\n  out %al, %dx\n  jmp 1b\n2:\n  mov $0xf4, %dx\n  mov $0x21, %eax\n  out %eax, %dx\n  hlt\nmarker: .asciz \"OXIFLASH_4KN_UEFI_OK\"\n",
+        )
+        .unwrap();
+        assert!(Command::new("as").args(["--64", asm_path.to_str().unwrap(), "-o", obj_path.to_str().unwrap()]).status().unwrap().success());
+        assert!(Command::new("ld").args(["-mi386pep", "--subsystem", "10", "--entry", "probe", "--image-base", "0", "-o", efi_bin.to_str().unwrap(), obj_path.to_str().unwrap()]).status().unwrap().success());
+    } else {
+        fs::write(&efi_bin, b"PE_DUMMY").unwrap();
+    }
+    fs::write(iso_root.join("sources_marker.txt"), b"OXIFLASH_4KN_NTFS").unwrap();
+    let iso_path = work.join("efi_4kn.iso");
+    if which_exists("genisoimage") {
+        let g = Command::new("genisoimage")
+            .args(["-quiet", "-J", "-R", "-V", "FOURKN", "-o", iso_path.to_str().unwrap(), iso_root.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert!(g.status.success());
+
+        let ntfs_bytes = 80 * MIB;
+        let ntfs_img = work.join("disk_4kn_ntfs.img");
+        let f_ntfs = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&ntfs_img).unwrap();
+        f_ntfs.set_len(ntfs_bytes).unwrap();
+        let cfg_ntfs = WriteConfig {
+            verify_mode: VerifyMode::Full,
+            volume_label: "FOURKN_NTFS".into(),
+            sector_size: 4096,
+            ..Default::default()
+        };
+        let spec_ntfs = IsoWriteSpec {
+            scheme: PartitionScheme::Gpt,
+            filesystem: TargetFilesystem::Ntfs,
+            uefi_ntfs_path: Some(uefi_img),
+            wue: None,
+            persistence_mib: 0,
+        };
+        write_iso_to_target(f_ntfs.as_raw_fd(), &iso_path, ntfs_bytes, &spec_ntfs, &cfg_ntfs, || {}, |_, _| {})
+            .expect("4Kn GPT NTFS write");
+
+        if Path::new("/sbin/fdisk").exists() {
+            let sfd = Command::new("/sbin/fdisk")
+                .args(["-b", "4096", "-l", ntfs_img.to_str().unwrap()])
+                .output()
+                .unwrap();
+            let txt = String::from_utf8_lossy(&sfd.stdout);
+            assert!(sfd.status.success() && txt.contains("4096 bytes") && txt.contains("Disklabel type: gpt") && txt.contains("2M Microsoft basic data"),
+                "fdisk 4Kn NTFS inspect: {txt} {}", String::from_utf8_lossy(&sfd.stderr));
+        }
+
+        // Verify pure-Rust 4Kn FAT32 GPT streaming (272 MiB meets >= 65525 clusters at 4KiB cluster).
+        let fat_bytes = 272 * MIB;
+        let fat_img = work.join("disk_4kn_fat32.img");
+        let f_fat = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&fat_img).unwrap();
+        f_fat.set_len(fat_bytes).unwrap();
+        let cfg_fat = WriteConfig {
+            verify_mode: VerifyMode::Fast,
+            volume_label: "FOURKN_FAT".into(),
+            sector_size: 4096,
+            ..Default::default()
+        };
+        let spec_fat = IsoWriteSpec {
+            scheme: PartitionScheme::Gpt,
+            filesystem: TargetFilesystem::Fat32,
+            uefi_ntfs_path: None,
+            wue: None,
+            persistence_mib: 0,
+        };
+        write_iso_to_target(f_fat.as_raw_fd(), &iso_path, fat_bytes, &spec_fat, &cfg_fat, || {}, |_, _| {})
+            .expect("4Kn GPT FAT32 write");
+
+        if Path::new("/sbin/fdisk").exists() {
+            let sfd = Command::new("/sbin/fdisk")
+                .args(["-b", "4096", "-l", fat_img.to_str().unwrap()])
+                .output()
+                .unwrap();
+            let txt = String::from_utf8_lossy(&sfd.stdout);
+            assert!(sfd.status.success() && txt.contains("4096 bytes") && txt.contains("Disklabel type: gpt"),
+                "fdisk 4Kn FAT32 inspect: {txt} {}", String::from_utf8_lossy(&sfd.stderr));
+        }
+
+        // Verify BPB BytesPerSec == 4096 in FAT32 boot sector at MIB.
+        let mut vbr = [0u8; 512];
+        let mut rf = File::open(&fat_img).unwrap();
+        use std::io::Seek;
+        rf.seek(std::io::SeekFrom::Start(MIB)).unwrap();
+        rf.read_exact(&mut vbr).unwrap();
+        assert_eq!(u16::from_le_bytes([vbr[11], vbr[12]]), 4096);
+
+        // Verify real OVMF UEFI boot from 4Kn SCSI drive (logical_block_size=4096).
+        let ovmf_code = Path::new("/usr/share/OVMF/OVMF_CODE_4M.fd");
+        let ovmf_vars = Path::new("/usr/share/OVMF/OVMF_VARS_4M.fd");
+        if has_binutils && ovmf_code.is_file() && ovmf_vars.is_file() && which_exists("qemu-system-x86_64") {
+            let vars_copy = work.join("ovmf_vars.fd");
+            fs::copy(ovmf_vars, &vars_copy).unwrap();
+            let marker_log = work.join("ovmf_4kn_marker.log");
+            let qout = Command::new("timeout")
+                .args([
+                    "25",
+                    "qemu-system-x86_64",
+                    "-machine", "q35",
+                    "-m", "192",
+                    "-nodefaults",
+                    "-display", "none",
+                    "-nic", "none",
+                    "-no-reboot",
+                    "-device", "VGA",
+                    "-drive", &format!("if=pflash,format=raw,readonly=on,file={}", ovmf_code.display()),
+                    "-drive", &format!("if=pflash,format=raw,file={}", vars_copy.display()),
+                    "-device", "virtio-scsi-pci,id=scsi0",
+                    "-drive", &format!("if=none,id=hd4k,format=raw,snapshot=on,file={}", fat_img.display()),
+                    "-device", "scsi-hd,bus=scsi0.0,drive=hd4k,logical_block_size=4096,physical_block_size=4096,bootindex=1",
+                    "-chardev", &format!("file,id=marker,path={}", marker_log.display()),
+                    "-device", "isa-debugcon,iobase=0xe9,chardev=marker",
+                    "-device", "isa-debug-exit,iobase=0xf4,iosize=4",
+                ])
+                .output()
+                .unwrap();
+            let marker_txt = fs::read_to_string(&marker_log).unwrap_or_default();
+            assert!(
+                marker_txt.contains("OXIFLASH_4KN_UEFI_OK"),
+                "OVMF 4Kn FAT32 boot failed (rc={:?}): {marker_txt}",
+                qout.status.code()
+            );
+
+            // Also verify 4Kn GPT + UEFI:NTFS boots the probe EFI straight off the pure-Rust 4Kn NTFS partition!
+            fs::copy(ovmf_vars, &vars_copy).unwrap();
+            let _ = fs::remove_file(&marker_log);
+            let qntfs = Command::new("timeout")
+                .args([
+                    "25",
+                    "qemu-system-x86_64",
+                    "-machine", "q35",
+                    "-m", "192",
+                    "-nodefaults",
+                    "-display", "none",
+                    "-nic", "none",
+                    "-no-reboot",
+                    "-device", "VGA",
+                    "-drive", &format!("if=pflash,format=raw,readonly=on,file={}", ovmf_code.display()),
+                    "-drive", &format!("if=pflash,format=raw,file={}", vars_copy.display()),
+                    "-device", "virtio-scsi-pci,id=scsi0",
+                    "-drive", &format!("if=none,id=hd4kn,format=raw,snapshot=on,file={}", ntfs_img.display()),
+                    "-device", "scsi-hd,bus=scsi0.0,drive=hd4kn,logical_block_size=4096,physical_block_size=4096,bootindex=1",
+                    "-chardev", &format!("file,id=marker,path={}", marker_log.display()),
+                    "-device", "isa-debugcon,iobase=0xe9,chardev=marker",
+                    "-device", "isa-debug-exit,iobase=0xf4,iosize=4",
+                ])
+                .output()
+                .unwrap();
+            let marker_ntfs = fs::read_to_string(&marker_log).unwrap_or_default();
+            assert!(
+                marker_ntfs.contains("OXIFLASH_4KN_UEFI_OK"),
+                "OVMF 4Kn NTFS+UEFI:NTFS boot failed (rc={:?}): {marker_ntfs}",
+                qntfs.status.code()
+            );
+        }
+    }
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[test]
+fn test_windows_to_go_layout_bcd_and_apply() {
+    use oxiflash_core::wim::inspect_wim_images;
+    use oxiflash_core::writer::{write_windows_to_go, WtgWriteSpec};
+
+    if !which_exists("genisoimage") || !Path::new("/sbin/mkfs.ntfs").exists() {
+        return;
+    }
+    let work = temp_dir("wtg-test");
+    let wim_src = work.join("wim_tree");
+    fs::create_dir_all(wim_src.join("Windows/Boot/EFI")).unwrap();
+    fs::create_dir_all(wim_src.join("Windows/system32")).unwrap();
+    fs::write(wim_src.join("Windows/Boot/EFI/bootmgfw.efi"), b"PE_BOOTMGFW").unwrap();
+    fs::write(wim_src.join("Windows/system32/winload.efi"), b"PE_WINLOAD").unwrap();
+
+    let wim_path = work.join("install.wim");
+    let cap = Command::new("wimlib-imagex")
+        .args(["capture", wim_src.to_str().unwrap(), wim_path.to_str().unwrap(), "Windows 11 Test", "--compress=none"])
+        .output()
+        .unwrap();
+    assert!(cap.status.success(), "{}", String::from_utf8_lossy(&cap.stderr));
+
+    let iso_root = work.join("iso_tree");
+    fs::create_dir_all(iso_root.join("efi/boot")).unwrap();
+    fs::create_dir_all(iso_root.join("sources")).unwrap();
+    fs::write(iso_root.join("efi/boot/bootx64.efi"), b"EFI").unwrap();
+    fs::write(iso_root.join("sources/boot.wim"), b"BOOT").unwrap();
+    fs::copy(&wim_path, iso_root.join("sources/install.wim")).unwrap();
+
+    let iso_path = work.join("win_wtg.iso");
+    let g = Command::new("genisoimage")
+        .args(["-quiet", "-J", "-R", "-V", "WTG_ISO", "-o", iso_path.to_str().unwrap(), iso_root.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(g.status.success());
+
+    let eds = inspect_wim_images(&iso_path).expect("inspect WIM from ISO");
+    assert_eq!(eds.len(), 1);
+    assert_eq!(eds[0].index, 1);
+    assert_eq!(eds[0].name, "Windows 11 Test");
+
+    let disk_bytes = 160 * MIB;
+    let img_path = work.join("wtg_disk.img");
+    let f = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&img_path).unwrap();
+    f.set_len(disk_bytes).unwrap();
+
+    let cfg = WriteConfig {
+        verify_mode: VerifyMode::Fast,
+        volume_label: "WINTOGO".into(),
+        ..Default::default()
+    };
+    let spec = WtgWriteSpec {
+        wim_index: 1,
+        unattend_xml_path: None,
+        layout_only: false,
+        staged_wim_out: None,
+        part_start_lba: 0,
+    };
+    write_windows_to_go(f.as_raw_fd(), &iso_path, disk_bytes, &spec, &cfg, || {}, |_, _| {})
+        .expect("write_windows_to_go");
+
+    if Path::new("/sbin/sfdisk").exists() {
+        let sfd = Command::new("/sbin/sfdisk").args(["-J", img_path.to_str().unwrap()]).output().unwrap();
+        let json = String::from_utf8_lossy(&sfd.stdout);
+        assert!(sfd.status.success(), "sfdisk WTG: {}", String::from_utf8_lossy(&sfd.stderr));
+        assert!(json.contains("EFI system partition") && json.contains("Microsoft reserved partition") && json.contains("Basic data partition"), "missing GPT partitions: {json}");
+    }
+
+    let bcd = Command::new("mtype")
+        .args(["-i", &format!("{}@@{}", img_path.display(), MIB), "::/EFI/Microsoft/Boot/BCD"])
+        .output()
+        .unwrap();
+    assert!(bcd.status.success(), "BCD missing in ESP");
+    assert!(bcd.stdout.starts_with(b"regf"), "BCD must start with regf magic");
+
     let _ = fs::remove_dir_all(&work);
 }
 

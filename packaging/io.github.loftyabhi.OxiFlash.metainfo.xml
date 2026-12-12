@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.loftyabhi.OxiFlash</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>OxiFlash</name>
+  <summary>Fast, verified bootable Windows and Linux USB creator for Linux</summary>
+  <description>
+    <p>
+      OxiFlash is an independent Rufus-inspired Linux application built on a
+      compiled Rust O_DIRECT streaming engine and a GTK 3 / UDisks2 frontend.
+    </p>
+    <ul>
+      <li>Create UEFI and Legacy BIOS Windows 10/11 installers (FAT32, streaming NTFS, or Windows To Go)</li>
+      <li>Stream Linux ISOs with ext4 persistence or Syslinux/GRUB Legacy BIOS boot</li>
+      <li>Write raw, compressed (.gz/.xz/.zst/.zip), and virtual disk (.vhd/.vhdx/.qcow2/.vmdk/.vdi) images without staging files</li>
+      <li>Create FreeDOS 1.4 bootable drives or format empty FAT32/NTFS/ext4 volumes including 4Kn drives</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">oxiflash.desktop</launchable>
+  <url type="homepage">https://github.com/loftyabhi/oxiflash</url>
+  <url type="bugtracker">https://github.com/loftyabhi/oxiflash/issues</url>
+  <provides>
+    <binary>oxiflash</binary>
+  </provides>
+</component>

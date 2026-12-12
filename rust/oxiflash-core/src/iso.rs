@@ -691,4 +691,35 @@ mod tests {
             .unwrap();
         assert_eq!(wim.size, 5_008_003_995);
     }
+
+    #[test]
+    fn malformed_and_truncated_isos_fail_cleanly_without_panicking() {
+        let dir = std::env::temp_dir().join(format!("oxiflash-iso-fuzz-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let empty = dir.join("empty.iso");
+        fs::write(&empty, b"").unwrap();
+        assert!(IsoTree::open(&empty).is_err());
+
+        let junk = dir.join("junk.iso");
+        fs::write(&junk, vec![0xFFu8; 64 * 1024]).unwrap();
+        assert!(IsoTree::open(&junk).is_err());
+
+        // Craft an ISO with a corrupted PVD root directory record claiming absurd extent size.
+        let mut crafted = vec![0u8; 40 * 2048];
+        let pvd = &mut crafted[16 * 2048..17 * 2048];
+        pvd[0] = 1;
+        pvd[1..6].copy_from_slice(b"CD001");
+        pvd[6] = 1;
+        // Root dir record at offset 156: len=34, extent LBA=u32::MAX, size=u32::MAX
+        pvd[156] = 34;
+        pvd[158..162].copy_from_slice(&u32::MAX.to_le_bytes());
+        pvd[166..170].copy_from_slice(&u32::MAX.to_le_bytes());
+        let bad_pvd = dir.join("bad_pvd.iso");
+        fs::write(&bad_pvd, &crafted).unwrap();
+        assert!(IsoTree::open(&bad_pvd).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -24,6 +24,7 @@ pub struct BadBlockConfig {
     pub passes: u8,
     pub cancel: CancelToken,
     pub force_direct_regular: bool,
+    pub sector_size: u64,
 }
 
 impl Default for BadBlockConfig {
@@ -32,6 +33,7 @@ impl Default for BadBlockConfig {
             passes: 1,
             cancel: CancelToken::new(),
             force_direct_regular: false,
+            sector_size: SECTOR_SIZE,
         }
     }
 }
@@ -53,18 +55,20 @@ fn find_bad_sectors_in_chunk(
     buf: &[u8],
     base_offset: u64,
     pattern: u8,
+    sector_size: u64,
     bad_sectors: &mut u64,
     bad_lbas: &mut Vec<u64>,
 ) {
-    // Fast-path word scan before checking individual 512-byte sectors.
+    // Fast-path word scan before checking individual sectors.
     if buf.iter().all(|&b| b == pattern) {
         return;
     }
-    for (idx, sector) in buf.chunks_exact(SECTOR_SIZE as usize).enumerate() {
+    let ssz = sector_size as usize;
+    for (idx, sector) in buf.chunks_exact(ssz).enumerate() {
         if sector.iter().any(|&b| b != pattern) {
             *bad_sectors += 1;
             if bad_lbas.len() < MAX_REPORTED_LBAS {
-                bad_lbas.push(base_offset / SECTOR_SIZE + idx as u64);
+                bad_lbas.push(base_offset / sector_size + idx as u64);
             }
         }
     }
@@ -84,8 +88,9 @@ pub fn run_bad_blocks(
     if !(1..=4).contains(&cfg.passes) {
         return Err(WriteError::InvalidInput("Bad-block pass count must be between 1 and 4.".into()));
     }
-    let aligned_total = (disk_bytes / SECTOR_SIZE) * SECTOR_SIZE;
-    if aligned_total < SECTOR_SIZE {
+    let ssz = if cfg.sector_size == 4096 { 4096 } else { SECTOR_SIZE };
+    let aligned_total = (disk_bytes / ssz) * ssz;
+    if aligned_total < ssz {
         return Err(WriteError::InvalidInput("Target device is too small for bad-block testing.".into()));
     }
 
@@ -146,7 +151,7 @@ pub fn run_bad_blocks(
             let len = ((aligned_total - off) as usize).min(CHUNK_SIZE);
             let slice = &mut buf.as_mut_slice()[..len];
             pread_all(target_fd, slice, off)?;
-            find_bad_sectors_in_chunk(slice, off, pattern, &mut bad_sectors, &mut bad_lbas);
+            find_bad_sectors_in_chunk(slice, off, pattern, ssz, &mut bad_sectors, &mut bad_lbas);
             off += len as u64;
             work_done += len as u64;
             let rate = v_tracker.update(off) / (1024.0 * 1024.0);
@@ -203,7 +208,7 @@ mod tests {
         chunk[5 * 512 + 511] = 0x00;
         let mut count = 0u64;
         let mut lbas = Vec::new();
-        find_bad_sectors_in_chunk(&chunk, 1024 * 512, 0x55, &mut count, &mut lbas);
+        find_bad_sectors_in_chunk(&chunk, 1024 * 512, 0x55, SECTOR_SIZE, &mut count, &mut lbas);
         assert_eq!(count, 2);
         assert_eq!(lbas, vec![1026, 1029]);
     }

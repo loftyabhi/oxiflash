@@ -6,6 +6,7 @@
 //! multi-core SHA-256 hashing, O_DIRECT pipelining, and parallel verification.
 
 pub mod badblocks;
+pub mod bcd;
 pub mod bootrecords;
 pub mod devices;
 pub mod direct_io;

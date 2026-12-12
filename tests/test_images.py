@@ -8,7 +8,15 @@ import tempfile
 import unittest
 import zipfile
 
-from oxiflash.images import Image, find_uefi_ntfs_image, inspect_image, sanitize_label
+from oxiflash.images import (
+    Image,
+    find_freedos_dir,
+    find_uefi_ntfs_image,
+    freedos_image,
+    inspect_image,
+    nonbootable_image,
+    sanitize_label,
+)
 
 
 class ImageTests(unittest.TestCase):
@@ -130,12 +138,23 @@ class ImageTests(unittest.TestCase):
             self.assertEqual(img_vhd.compressed_kind, "vhd")
             self.assertEqual(img_vhd.uncompressed_bytes, len(raw))
 
-            dyn_footer = bytearray(footer)
-            struct.pack_into(">I", dyn_footer, 60, 3)
-            dyn = root / "dynamic.vhd"
-            dyn.write_bytes(bytes(raw) + bytes(dyn_footer))
-            with self.assertRaisesRegex(ValueError, "fixed VHD"):
-                inspect_image(dyn)
+            bad_footer = bytearray(footer)
+            struct.pack_into(">I", bad_footer, 60, 99)
+            bad_vhd = root / "bad.vhd"
+            bad_vhd.write_bytes(bytes(raw) + bytes(bad_footer))
+            with self.assertRaisesRegex(ValueError, "Unsupported VHD"):
+                inspect_image(bad_vhd)
+
+            if shutil.which("qemu-img") and shutil.which("qemu-nbd"):
+                src_raw = root / "src.raw"
+                src_raw.write_bytes(raw)
+                for ext, fmt in ((".vhdx", "vhdx"), (".qcow2", "qcow2"), (".dyn.vhd", "vpc")):
+                    virt = root / f"disk{ext}"
+                    subprocess.run(["qemu-img", "convert", "-f", "raw", "-O", fmt, str(src_raw), str(virt)], check=True)
+                    img_v = inspect_image(virt)
+                    self.assertEqual(img_v.compressed_kind, f"nbd:{fmt}")
+                    self.assertEqual(img_v.modes, ["DD image"])
+                    self.assertGreaterEqual(img_v.uncompressed_bytes, len(raw))
 
     @unittest.skipUnless(shutil.which("genisoimage") and shutil.which("7z"), "ISO utilities required")
     def test_live_persistence_and_grub_bios_detection(self):
@@ -157,6 +176,21 @@ class ImageTests(unittest.TestCase):
                 img.can_write("ISO extraction", "FAT32", "MBR"),
                 shutil.which("grub-mkimage") is not None,
             )
+
+
+    def test_synthetic_nonbootable_and_freedos_profiles(self):
+        nb = nonbootable_image()
+        self.assertEqual(nb.modes, ["Format only"])
+        self.assertEqual(nb.filesystems("Format only"), ["FAT32", "NTFS", "ext4"])
+        self.assertEqual(nb.partition_schemes("Format only"), ["GPT", "MBR"])
+        self.assertTrue(nb.can_write("Format only", "ext4", "GPT"))
+
+        fd = freedos_image()
+        self.assertEqual(fd.modes, ["FreeDOS"])
+        self.assertEqual(fd.filesystems("FreeDOS"), ["FAT32"])
+        self.assertEqual(fd.partition_schemes("FreeDOS"), ["MBR"])
+        self.assertIsNotNone(find_freedos_dir())
+        self.assertTrue(fd.can_write("FreeDOS", "FAT32", "MBR"))
 
 
 if __name__ == "__main__":

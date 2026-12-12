@@ -72,6 +72,7 @@ pub struct PlannedNtfsFile {
 /// Computed NTFS geometry and prefix/mirror layout.
 #[derive(Clone, Debug)]
 pub struct NtfsGeometry {
+    pub sector_size: u64,
     pub volume_bytes: u64,
     pub sectors_per_cluster: u8,
     pub cluster_bytes: u64,
@@ -90,7 +91,7 @@ pub struct NtfsVolumeImage {
     pub geom: NtfsGeometry,
     pub prefix_bytes: Vec<u8>,
     pub mft_mirror_bytes: Vec<u8>,
-    pub backup_boot_sector: [u8; 512],
+    pub backup_boot_sector: Vec<u8>,
 }
 
 #[derive(Clone)]
@@ -600,11 +601,11 @@ fn build_attr_def_bytes() -> Vec<u8> {
     out
 }
 
-fn build_boot_region(geom: &NtfsGeometry, serial: u64) -> ([u8; 8192], [u8; 512]) {
+fn build_boot_region(geom: &NtfsGeometry, serial: u64) -> ([u8; 8192], Vec<u8>) {
     let mut boot = [0u8; 8192];
     boot[0..3].copy_from_slice(&[0xEB, 0x52, 0x90]);
     boot[3..11].copy_from_slice(b"NTFS    ");
-    boot[11..13].copy_from_slice(&(SECTOR_SIZE as u16).to_le_bytes());
+    boot[11..13].copy_from_slice(&(geom.sector_size as u16).to_le_bytes());
     boot[13] = geom.sectors_per_cluster;
     boot[21] = 0xF8; // media descriptor
     boot[24..26].copy_from_slice(&63u16.to_le_bytes()); // sectors per track
@@ -621,8 +622,8 @@ fn build_boot_region(geom: &NtfsGeometry, serial: u64) -> ([u8; 8192], [u8; 512]
     boot[510] = 0x55;
     boot[511] = 0xAA;
 
-    let mut backup = [0u8; 512];
-    backup.copy_from_slice(&boot[0..512]);
+    let mut backup = vec![0u8; geom.sector_size as usize];
+    backup[0..512].copy_from_slice(&boot[0..512]);
     (boot, backup)
 }
 
@@ -648,15 +649,31 @@ pub fn plan_ntfs_volume(
     sectors_per_cluster: Option<u8>,
     entries: &[NtfsEntryInput],
 ) -> Result<(NtfsVolumeImage, Vec<PlannedNtfsFile>), String> {
-    let spc = sectors_per_cluster.unwrap_or(8);
+    plan_ntfs_volume_with_sector_size(volume_bytes, label, hidden_sectors, sectors_per_cluster, SECTOR_SIZE, entries)
+}
+
+/// Plan an NTFS 3.1 volume parameterized by logical sector size (`512` or `4096`).
+pub fn plan_ntfs_volume_with_sector_size(
+    volume_bytes: u64,
+    label: &str,
+    hidden_sectors: u32,
+    sectors_per_cluster: Option<u8>,
+    sector_size: u64,
+    entries: &[NtfsEntryInput],
+) -> Result<(NtfsVolumeImage, Vec<PlannedNtfsFile>), String> {
+    if !matches!(sector_size, 512 | 4096) {
+        return Err(format!("Unsupported NTFS logical sector size: {sector_size}"));
+    }
+    let default_spc = (4096 / sector_size).max(1) as u8;
+    let spc = sectors_per_cluster.unwrap_or(default_spc);
     if !matches!(spc, 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128) {
         return Err(format!("Unsupported NTFS sectors-per-cluster: {spc}"));
     }
-    let cluster_bytes = spc as u64 * SECTOR_SIZE;
+    let cluster_bytes = spc as u64 * sector_size;
     if volume_bytes < 16 * 1024 * 1024 || volume_bytes % cluster_bytes != 0 {
         return Err("NTFS volume must be at least 16 MiB and cluster-aligned".into());
     }
-    let total_sectors = volume_bytes / SECTOR_SIZE - 1;
+    let total_sectors = volume_bytes / sector_size - 1;
     let total_clusters = total_sectors / spc as u64;
     let index_block_bytes = if cluster_bytes >= 4096 {
         cluster_bytes as usize
@@ -869,6 +886,7 @@ pub fn plan_ntfs_volume(
     assign_paths(&mut dirs, 0, &mut next_data_lcn, &mut planned_files);
 
     let geom = NtfsGeometry {
+        sector_size,
         volume_bytes,
         sectors_per_cluster: spc,
         cluster_bytes,
@@ -1393,5 +1411,16 @@ mod tests {
     fn mapping_pairs_signs_bit7_run_lengths_safely() {
         assert_eq!(encode_mapping_pairs(&[(Some(4), 248)]), vec![0x12, 0xF8, 0x00, 0x04, 0x00]);
         assert_eq!(encode_mapping_pairs(&[(Some(128), 32768)]), vec![0x23, 0x00, 0x80, 0x00, 0x80, 0x00, 0x00]);
+    }
+
+    #[test]
+    fn ntfs_planner_rejects_invalid_boundaries_without_panicking() {
+        assert!(plan_ntfs_volume(1024 * 1024, "TINY", 2048, None, &[]).is_err());
+        assert!(plan_ntfs_volume(32 * 1024 * 1024, "BADSPC", 2048, Some(3), &[]).is_err());
+        assert!(plan_ntfs_volume_with_sector_size(32 * 1024 * 1024, "BADSEC", 2048, None, 2048, &[]).is_err());
+        assert!(plan_ntfs_volume(32 * 1024 * 1024 + 512, "UNALIGNED", 2048, Some(8), &[]).is_err());
+        let (v4k, _) = plan_ntfs_volume_with_sector_size(32 * 1024 * 1024, "4KN_OK", 256, None, 4096, &[]).unwrap();
+        assert_eq!(v4k.geom.sector_size, 4096);
+        assert_eq!(v4k.backup_boot_sector.len(), 4096);
     }
 }

@@ -161,8 +161,8 @@ def current_target(device, image_path, work_path, include_fixed):
     current = next((d for d in scan(include_fixed) if d.identity == device.identity), None)
     if not current or (current.path, current.size, current.serial) != (device.path, device.size, device.serial):
         raise ValueError("The selected USB drive changed or was removed. Select it again.")
-    if current.sector_size != 512:
-        raise ValueError("Writing requires a USB drive with 512-byte logical sectors.")
+    if current.sector_size not in (512, 4096):
+        raise ValueError(f"Unsupported logical sector size ({current.sector_size} bytes); expected 512 or 4096.")
     for path in (image_path, work_path):
         if path is None:
             continue

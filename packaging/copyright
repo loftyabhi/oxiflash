@@ -19,6 +19,12 @@ Copyright: 2002-2011 Henrik Carlqvist et al. (ms-sys)
 License: GPL-2.0+ or GPL-3.0+
 Comment: Derived from Rufus ms-sys MBR and FAT32/NTFS VBR boot record tables.
 
+Files: assets/freedos/*
+Copyright: 1995-2025 FreeDOS Contributors (FD14-FullUSB)
+           2011-2026 Pete Batard <pete@akeo.ie> (Rufus)
+License: GPL-2.0+
+Comment: Bundled FreeDOS 1.4 system binaries (KERNEL.SYS, COMMAND.COM, DISPLAY.EXE, MODE.COM, KEYB.EXE, keyboard layouts, and EGA*.CPX codepages).
+
 License: GPL-3.0+
  This program is free software: you can redistribute it and/or modify
  it under the terms of the GNU General Public License as published by
@@ -38,4 +44,6 @@ Acknowledgements & Third-Party Components:
  - GNU GRUB (https://www.gnu.org/software/grub/) (GPLv3+).
  - e2fsprogs (https://e2fsprogs.sourceforge.net/) (GPLv2+).
  - ntfs-3g (https://github.com/tuxera/ntfs-3g) (GPLv2+).
+ - FreeDOS 1.4 (`KERNEL.SYS` / `COMMAND.COM`) (https://www.freedos.org/) (GPLv2+).
+ - QEMU `qemu-nbd` / `qemu-img` (https://www.qemu.org/) (GPLv2+).
  - 7-Zip / p7zip, dosfstools, mtools, util-linux, fdisk, UDisks2, GTK 3, Rust.

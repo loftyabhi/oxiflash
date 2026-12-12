@@ -10,9 +10,9 @@
 
 [![CI](https://github.com/loftyabhi/oxiflash/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/loftyabhi/oxiflash/actions/workflows/ci.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
-[![Platform: Linux Mint 22.x / Ubuntu 24.04](https://img.shields.io/badge/Platform-Linux%20x86__64-orange.svg)](#install-and-use)
+[![Platform: Linux amd64 / arm64](https://img.shields.io/badge/Platform-Linux%20x86__64%20%7C%20arm64-orange.svg)](#install-and-use)
 
-OxiFlash creates Windows and Linux USB installers from a GTK desktop. Its Rust engine streams FAT32, NTFS (`UEFI:NTFS` on GPT or `BOOTMGR` on MBR), Legacy BIOS MBR (`Syslinux` & `GRUB`), Linux Live ext4 persistence, compressed/fixed-VHD streaming images, multi-pass `O_DIRECT` bad-block checks, and direct disk-image writes with zero crates.io dependencies. Windows `install.wim` splitting uses the system `wimlib` library.
+OxiFlash creates Windows, Linux, and FreeDOS USB installers from a GTK 3 desktop or direct CLI (`oxiflash write`). Its compiled Rust engine streams FAT32, NTFS (`UEFI:NTFS` on GPT or `BOOTMGR` on MBR), UEFI Windows To Go (`ESP + MSR + NTFS` with generated `BCD`), FreeDOS 1.4, empty `FAT32`/`NTFS`/`ext4` formatting, Legacy BIOS MBR (`Syslinux` & `GRUB`), Linux Live ext4 persistence, compressed & dynamic virtual disk streaming (`.vhd`/`.vhdx`/`.qcow2`/`.vmdk`/`.vdi` via `qemu-nbd`), native `4Kn` (`4096`-byte) sectors, and multi-pass `O_DIRECT` bad-block checks with zero crates.io dependencies. Windows `install.wim` inspection, splitting, and NTFS apply use the system `wimlib` library.
 
 <p align="center">
   <img src="docs/evidence/mint-22.3-ready.png" width="310" alt="OxiFlash on Linux Mint with a virtual USB and UEFI fixture ISO selected">
@@ -28,11 +28,13 @@ OxiFlash creates Windows and Linux USB installers from a GTK desktop. Its Rust e
 - **Windows 10 / 11 installers work out of the box on Linux:**
   - **GPT + FAT32 (Rust zero-extraction):** Streams 1,000+ ISO files directly from UDF/ISO9660 extents without full ISO extraction, automatically splitting oversized `sources/install.wim` (`>= 4 GiB`) via `libwim` FFI.
   - **GPT + NTFS + `UEFI:NTFS` (Rust zero-extraction):** Streams directly to NTFS 3.1 without temporary disk staging images, supporting Secure Boot-compatible UEFI booting of oversized Windows ISOs via the bundled [UEFI:NTFS](assets/uefi-ntfs.img) bootloader.
+  - **UEFI Windows To Go (`GPT`: `ESP + MSR + NTFS`):** Applies selected Windows 10/11 WIM/ESD editions directly to unmounted NTFS via `libwim` + pure-Rust `regf` `BCD` hive generation (optional WUE `/Windows/Panther/unattend.xml` customization).
+  - **FreeDOS 1.4 & Non-bootable Format Mode:** Create bootable FreeDOS 1.4 (`MBR` FAT32) drives or format empty `FAT32` / `NTFS` / `ext4` volumes (`512n` and native `4Kn`).
   - **Legacy BIOS (`MBR` + `Syslinux` / `GRUB` / Windows `BOOTMGR`):** Supports older non-UEFI BIOS machines alongside UEFI-CSM.
   - **Linux Live Persistence (`casper` `writable` / Debian `persistence`):** Resizable `ext4` persistent partition creation with automatic kernel command-line injection.
-  - **Compressed & Virtual Images:** Streams `.img.gz`, `.img.xz`, `.img.zst`, `.zip`, and fixed `.vhd` directly through the `O_DIRECT` + SHA-256 pipeline without temp file extraction.
+  - **Compressed & Virtual Images:** Streams `.img.gz`, `.img.xz`, `.img.zst`, `.zip`, fixed `.vhd`, and dynamic/differencing `.vhd`/`.vhdx`/`.qcow2`/`.vmdk`/`.vdi` (over unprivileged Unix NBD sockets via `qemu-nbd`) directly through `O_DIRECT` + SHA-256 without temp file extraction.
   - **Windows User Experience dialog:** Optional Rufus-compatible `Autounattend.xml` bypasses (remove TPM 2.0 / Secure Boot / 4GB+ RAM checks, `BypassNRO` offline local account, disable telemetry & automatic BitLocker device encryption).
-- **Bad-block device check & i18n:** Optional 1–4 pass `O_DIRECT` destructive sector scan (`0x55`, `0xaa`, `0xff`, `0x00`) plus built-in `gettext` language switching (`en`, `es`, `fr`, `de`, `hi`).
+- **Direct CLI & full localization (`gettext`):** Full headless CLI (`oxiflash write --image ... --device ... --yes`), 1–4 pass `O_DIRECT` destructive bad-block scan (`0x55`, `0xaa`, `0xff`, `0x00`), and complete 97-string UI translations (`en`, `es`, `fr`, `de`, `hi`).
 - **Honest `O_DIRECT` speed & real progress:** Writes bypass the Linux kernel page cache (`O_DIRECT` + periodic `fdatasync` + `POSIX_FADV_DONTNEED`) so the progress bar and 15-second rate window show actual flash throughput, with **`0.00s` unmount/flush stalls**.
 - **Verify before trusting the stick:** Choose **Fast** (hashes while writing + `O_DIRECT` readback of boot sectors, metadata, and sampled blocks in ~`1s`), **Full** (full multi-core SHA-256 readback), or **Off**. Partition tables (`GPT`) and sector `0` are deferred until verification passes.
 - **Never runs the GUI as `root`:** Enumerates USBs with `lsblk`, blocks internal SATA/NVMe disks and system mounts, opens a single exclusive file descriptor via UDisks2 Polkit authorization (`pass_fds`), and revalidates `BLKGETDISKSEQ`, `MAJ:MIN`, capacity, logical sector size, and serial inside Rust before writing.
@@ -45,13 +47,13 @@ OxiFlash creates Windows and Linux USB installers from a GTK desktop. Its Rust e
 | Windows / UEFI installer ISO (`NTFS`) | GPT NTFS (pure-Rust streaming) + bundled Secure Boot `UEFI:NTFS` boot partition (`GPT_ATTR_NO_DRIVE_LETTER`) | Rust `oxiflash-core` |
 | Windows / Syslinux / GRUB Legacy BIOS ISO (`MBR`) | MBR (`Syslinux`/`GRUB` FAT32 or Windows `BOOTMGR` FAT32/NTFS) + optional ext4 live persistence | Rust `oxiflash-core` |
 | Non-Windows UEFI ISO (`FAT32`) | GPT + pure-Rust streaming FAT32 from UDF/ISO9660 + optional ext4 live persistence | Rust `oxiflash-core` |
+| Windows UEFI installer ISO (`Windows To Go`) | GPT ESP (FAT32 + pure-Rust `regf` `BCD`) + 16 MiB MSR + NTFS OS via `libwim` (`512n` & `4Kn`) | Rust `oxiflash-core` |
+| FreeDOS 1.4 / Non-bootable format | Bootable FreeDOS 1.4 (`MBR` FAT32) or empty `FAT32` / `NTFS` / `ext4` (`512n` & `4Kn`) | Rust `oxiflash-core` |
 | Hybrid Linux ISO (Mint, Ubuntu, Debian, etc.) | Direct disk image (`DD`) with deferred sector-0 publish & stale backup-GPT wipe | Rust `oxiflash-core` |
-| Uncompressed or Compressed `.img`/`.dd`/`.vhd` | Streaming `.gz`/`.xz`/`.zst`/`.zip`/fixed `.vhd` direct write + SHA-256 verification | Rust `oxiflash-core` |
-| Pre-write media health check | Optional 1–4 pass destructive `O_DIRECT` bad-block sector test | Rust `oxiflash-core` |
+| Compressed or Virtual `.vhd`/`.vhdx`/`.qcow2`/`.vmdk`/`.vdi` | Zero-temp NBD/decompressor streaming directly into `O_DIRECT` + SHA-256 pipeline | Rust + `qemu-nbd` |
+| Pre-write media health check | Optional 1–4 pass destructive `O_DIRECT` bad-block sector test (`512n` & `4Kn`) | Rust `oxiflash-core` |
 
-On the HP test stick, the Mint write averaged 6.71 MB/s and the sustained direct-write baseline measured 6.40 MB/s. In NVMe Win11 `24H2` NTFS comparisons, Pure-Rust NTFS eliminated `11.1 GiB` of staging temp writes (`0.0 MiB` vs `11.1 GiB`), cut parent RSS to `24.1 MiB`, and completed in `47.75s` vs `57.16s` for the legacy Python/`ntfs-3g` path. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for all hardware, RAM/page-cache, and QEMU Secure Boot / SeaBIOS evidence.
-
-*Current limitations:* Supported USB targets use 512-byte logical sectors. Dynamic/differencing VHDX/QCOW2, FreeDOS, and `4Kn` targets are tracked in [ROADMAP.md](ROADMAP.md).
+On the HP test stick, the Mint write averaged 6.71 MB/s and the sustained direct-write baseline measured 6.40 MB/s. In NVMe Win11 `24H2` NTFS comparisons, Pure-Rust NTFS eliminated `11.1 GiB` of staging temp writes (`0.0 MiB` vs `11.1 GiB`), cut parent RSS to `24.1 MiB`, and completed in `47.75s` vs `57.16s` for the legacy Python/`ntfs-3g` path. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for all hardware, RAM/page-cache, `4Kn`, FreeDOS, Windows To Go `BCD`, and QEMU Secure Boot / SeaBIOS evidence.
 
 ---
 
@@ -59,17 +61,17 @@ On the HP test stick, the Mint write averaged 6.71 MB/s and the sustained direct
 
 The v0.2.0 release package was installed and launched from its desktop entry in a fresh **Linux Mint 22.3 Cinnamon live VM (amd64)**. The installed app completed a fully verified write to a virtual USB. Ubuntu 24.04 is a build and CI target. A fresh Ubuntu desktop installation test is still open. [Installation evidence](docs/BENCHMARKS.md#published-package-on-a-clean-mint-desktop)
 
-1. Download `oxiflash_0.3.0_amd64.deb` (or the latest release) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/loftyabhi/oxiflash/releases), or build locally with `sh packaging/build-deb.sh` (outputs to `dist/`).
+1. Download `oxiflash_0.4.0_amd64.deb` (or the latest release) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/loftyabhi/oxiflash/releases), or build locally with `sh packaging/build-deb.sh` (outputs to `dist/`). Arch/AppImage/Flatpak recipes are also provided under `packaging/`.
 2. Verify the download checksum:
    ```sh
    sha256sum --check --strict SHA256SUMS.txt
    ```
 3. Install the package as your normal user:
    ```sh
-   sudo apt install ./oxiflash_0.3.0_amd64.deb
+   sudo apt install ./oxiflash_0.4.0_amd64.deb
    ```
-   *(If you built locally, run `sudo apt install ./dist/oxiflash_0.3.0_amd64.deb`.)*
-4. Open **OxiFlash** from your applications menu (or run `oxiflash`), insert your USB drive, pick your ISO/IMG (`SELECT`), review the target device model/path/serial in the confirmation prompt, click **Erase and write**, and wait for **Verified**.
+   *(If you built locally, run `sudo apt install ./dist/oxiflash_0.4.0_amd64.deb`.)*
+4. Open **OxiFlash** from your applications menu (or run `oxiflash`, or `oxiflash write --image <ISO> --device /dev/sdX --yes` headless in the CLI), insert your USB drive, pick your ISO/IMG (`SELECT`) or choose `FreeDOS` / `Non bootable`, review the target device model/path/serial in the confirmation prompt, click **Erase and write**, and wait for **Verified**.
 
 ### Checking the source image (development build)
 
@@ -84,7 +86,7 @@ Source integrity and USB readback are separate checks. Full and Fast readback fi
 ```sh
 sudo apt install -y \
   rustc cargo rust-clippy rustfmt \
-  libwim-dev wimtools ntfs-3g 7zip dosfstools mtools syslinux grub-pc-bin e2fsprogs zstd unzip genisoimage fdisk util-linux gettext \
+  libwim-dev wimtools ntfs-3g 7zip dosfstools mtools syslinux grub-pc-bin e2fsprogs zstd unzip genisoimage fdisk util-linux gettext qemu-utils \
   python3 python3-gi gir1.2-gtk-3.0 gir1.2-udisks-2.0 udisks2
 
 # Build release Rust core (zero crates.io dependencies)
@@ -127,12 +129,13 @@ OxiFlash is distributed under the **GNU General Public License v3 or later ([LIC
 - **[ms-sys](https://ms-sys.sourceforge.net/) by Henrik Carlqvist (`GPLv2+`):** MBR and FAT32/NTFS VBR boot record tables (via Rufus).
 - **[Syslinux](https://wiki.syslinux.org/) (`GPLv2+`) & [GNU GRUB](https://www.gnu.org/software/grub/) (`GPLv3+`):** Legacy BIOS MBR boot loader installation (`syslinux -i` and `grub-mkimage` `i386-pc`).
 - **[e2fsprogs](https://e2fsprogs.sourceforge.net/) (`GPLv2+`):** Unprivileged `ext4` persistence partition formatting (`mkfs.ext4`).
+- **[FreeDOS 1.4](https://www.freedos.org/) (`GPLv2+`) & [QEMU](https://www.qemu.org/) (`GPLv2+`):** Bundled FreeDOS boot binaries (`assets/freedos/`) and `qemu-nbd` virtual disk streaming.
 - **Open-source ecosystem:** `ntfs-3g` (`GPLv2+`), `7-Zip`, `dosfstools`, `mtools`, `util-linux`, `UDisks2`, `GTK 3` / `PyGObject`, and the `Rust` toolchain.
 
-See [packaging/copyright](packaging/copyright) and [assets/README.md](assets/README.md) for detailed attribution.
+See [packaging/copyright](packaging/copyright), [assets/README.md](assets/README.md), and [locale/CONTRIBUTING.md](locale/CONTRIBUTING.md) for detailed attribution and translation notes.
 
 ---
 
 ## Contributing
 
-Contributions, distro/USB compatibility reports, translations, and Phase 3 PRs are warmly welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md), or submit a [Hardware Test Report](.github/ISSUE_TEMPLATE/hardware_test_report.yml).
+Contributions, distro/USB compatibility reports, and translations are warmly welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md), or submit a [Hardware Test Report](.github/ISSUE_TEMPLATE/hardware_test_report.yml).

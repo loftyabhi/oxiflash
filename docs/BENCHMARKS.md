@@ -75,3 +75,13 @@ On 10 December 2026, the installer and checksum file were downloaded from the pu
 The small synthetic ISO exercises installation, device authorization, writing and verification. Boot compatibility measurements use the real installer media in the matrix above. [Ready window](evidence/mint-22.3-ready.png) · [Verified window](evidence/mint-22.3-verified.png)
 
 A second fresh Mint live session installed a package rebuilt from the working tree. With the image selected and Start enabled, attaching a second virtual USB added it to the selector without changing the first selection. Selecting the second USB and detaching it cleared the selection and disabled Start while the original USB remained attached. No write was started in the hotplug test.
+
+## Phase 4 Verification (v0.4.0)
+
+| Feature | Verification Environment | Observed Result |
+| --- | --- | --- |
+| **Dynamic `.vhd` / `.vhdx` / `.qcow2` NBD stream** | Python `NbdPipeStreamer` (`qemu-nbd`) + `oxiflash-core` (`Full` verify) | Streamed unprivileged over Unix NBD socket into `O_DIRECT` + SHA-256 with `0` temp disk extraction (`tests/test_rust_backend.py`) |
+| **FreeDOS 1.4 (`MBR` + FAT32)** | Rust `test_freedos_format_and_qemu_seabios_boot` (QEMU `pc`) | Booted `KERNEL.SYS` + `COMMAND.COM` + `AUTOEXEC.BAT` cleanly under SeaBIOS (`OXIFLASH_FREEDOS_OK` on `COM1`) |
+| **Non-bootable empty format (`FAT32`/`NTFS`/`ext4`)** | Rust `test_nonbootable_format_fat32_ntfs_ext4` + Python `run_rust_write` | Clean GPT/MBR partition layout via `/sbin/sfdisk -J` with no unwanted helper partitions |
+| **Native `4Kn` (`4096`-byte sectors)** | Rust `test_4kn_gpt_fat32_ntfs_and_qemu_ovmf_boot` (`/sbin/fdisk -b 4096` + QEMU OVMF `scsi-hd logical_block_size=4096`) | Verified `BPB BytesPerSec=4096` and booted both `4Kn GPT FAT32` and `4Kn GPT NTFS + UEFI:NTFS` to `OXIFLASH_4KN_UEFI_OK` |
+| **UEFI Windows To Go (`ESP + MSR + NTFS + regf BCD`)** | `oxiflash-core --inspect-wim` on `Win11 24H2` ISO + QEMU OVMF + `test_windows_to_go_layout_bcd_and_apply` | Listed all 11 Win11 editions from ISO extents in `0.009s`; generated `regf` `BCD` parsed by Microsoft `bootmgfw.efi` to locate Partition 3 NTFS `\Windows\system32\winload.efi` (`0xc000007b` on dummy PE test probe) |

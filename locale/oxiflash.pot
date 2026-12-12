@@ -1,14 +1,14 @@
 # SOME DESCRIPTIVE TITLE.
 # Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
-# This file is distributed under the same license as the PACKAGE package.
+# This file is distributed under the same license as the oxiflash package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PACKAGE VERSION\n"
+"Project-Id-Version: oxiflash 0.4.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 16:13+0530\n"
+"POT-Creation-Date: 2026-12-12 09:38+0530\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,198 +17,194 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: oxiflash/ui.py:80
+#: oxiflash/ui.py:86
 msgid "Drive Properties"
 msgstr ""
 
-#: oxiflash/ui.py:85
+#: oxiflash/ui.py:91
 msgid "Refresh USB devices"
 msgstr ""
 
-#: oxiflash/ui.py:86
+#: oxiflash/ui.py:92
 msgid "_Device"
 msgstr ""
 
-#: oxiflash/ui.py:93 oxiflash/ui.py:638
-msgid "Disk or ISO image (Please select)"
-msgstr ""
-
-#: oxiflash/ui.py:97
+#: oxiflash/ui.py:100
 msgid "Compute image checksums (MD5, SHA-1, SHA-256, SHA-512)"
 msgstr ""
 
-#: oxiflash/ui.py:99
+#: oxiflash/ui.py:102
 msgid "SELECT"
 msgstr ""
 
-#: oxiflash/ui.py:100
+#: oxiflash/ui.py:103
 msgid "_Boot selection"
 msgstr ""
 
-#: oxiflash/ui.py:109
+#: oxiflash/ui.py:112
 msgid "_Image option"
 msgstr ""
 
-#: oxiflash/ui.py:117
+#: oxiflash/ui.py:120
 msgid "_Partition scheme"
 msgstr ""
 
-#: oxiflash/ui.py:118
+#: oxiflash/ui.py:121
 msgid "_Target system"
 msgstr ""
 
-#: oxiflash/ui.py:128 oxiflash/ui.py:516 oxiflash/ui.py:529 oxiflash/ui.py:688
+#: oxiflash/ui.py:131 oxiflash/ui.py:533 oxiflash/ui.py:546 oxiflash/ui.py:681
 msgid "0 MB"
 msgstr ""
 
-#: oxiflash/ui.py:131
+#: oxiflash/ui.py:134
 msgid "Persistent _partition size"
 msgstr ""
 
-#: oxiflash/ui.py:134
+#: oxiflash/ui.py:137
 msgid "Show advanced drive properties"
 msgstr ""
 
-#: oxiflash/ui.py:137
+#: oxiflash/ui.py:140
 msgid "List USB Hard Drives"
 msgstr ""
 
-#: oxiflash/ui.py:144
+#: oxiflash/ui.py:147
 msgid "Format Options"
 msgstr ""
 
-#: oxiflash/ui.py:148
+#: oxiflash/ui.py:151
 msgid "_Volume label"
 msgstr ""
 
-#: oxiflash/ui.py:156
+#: oxiflash/ui.py:159
 msgid "_File system"
 msgstr ""
 
-#: oxiflash/ui.py:157
+#: oxiflash/ui.py:160
 msgid "_Cluster size"
 msgstr ""
 
-#: oxiflash/ui.py:162
+#: oxiflash/ui.py:165
 msgid "Show advanced format options"
 msgstr ""
 
-#: oxiflash/ui.py:166
+#: oxiflash/ui.py:169
 msgid "Verification: Full SHA-256 readback (Recommended)"
 msgstr ""
 
-#: oxiflash/ui.py:167
+#: oxiflash/ui.py:170
 msgid "Verification: Fast boot + sample check"
 msgstr ""
 
-#: oxiflash/ui.py:168
+#: oxiflash/ui.py:171
 msgid "Verification: Flush only (No readback)"
 msgstr ""
 
-#: oxiflash/ui.py:171
+#: oxiflash/ui.py:174
 msgid "Check device for bad blocks"
 msgstr ""
 
-#: oxiflash/ui.py:173
+#: oxiflash/ui.py:176
 msgid "1 pass"
 msgstr ""
 
-#: oxiflash/ui.py:173
+#: oxiflash/ui.py:176
 msgid "2 passes"
 msgstr ""
 
-#: oxiflash/ui.py:173
+#: oxiflash/ui.py:176
 msgid "3 passes"
 msgstr ""
 
-#: oxiflash/ui.py:173
+#: oxiflash/ui.py:176
 msgid "4 passes"
 msgstr ""
 
-#: oxiflash/ui.py:182
+#: oxiflash/ui.py:185
 msgid "Optional publisher SHA-256"
 msgstr ""
 
-#: oxiflash/ui.py:183
+#: oxiflash/ui.py:186
 msgid ""
 "Checks a private copy of the image before opening the USB. Requires "
 "temporary space equal to the image size."
 msgstr ""
 
-#: oxiflash/ui.py:184
+#: oxiflash/ui.py:187
 msgid "Load checksum…"
 msgstr ""
 
-#: oxiflash/ui.py:189
+#: oxiflash/ui.py:192
 msgid "Expected source SHA-256"
 msgstr ""
 
-#: oxiflash/ui.py:195
+#: oxiflash/ui.py:198
 msgid "Status"
 msgstr ""
 
-#: oxiflash/ui.py:201 oxiflash/ui.py:700
+#: oxiflash/ui.py:204 oxiflash/ui.py:752
 msgid "Ready"
 msgstr ""
 
-#: oxiflash/ui.py:210
+#: oxiflash/ui.py:213
 msgid "About"
 msgstr ""
 
-#: oxiflash/ui.py:211 oxiflash/ui.py:343
+#: oxiflash/ui.py:214 oxiflash/ui.py:346
 msgid "Settings"
 msgstr ""
 
-#: oxiflash/ui.py:212 oxiflash/ui.py:256
+#: oxiflash/ui.py:215 oxiflash/ui.py:259
 msgid "Log"
 msgstr ""
 
-#: oxiflash/ui.py:213
+#: oxiflash/ui.py:216
 msgid "START"
 msgstr ""
 
-#: oxiflash/ui.py:216 oxiflash/ui.py:770
+#: oxiflash/ui.py:219 oxiflash/ui.py:823
 msgid "CLOSE"
 msgstr ""
 
-#: oxiflash/ui.py:264
+#: oxiflash/ui.py:267
 msgid "Clear"
 msgstr ""
 
-#: oxiflash/ui.py:265 oxiflash/ui.py:283
+#: oxiflash/ui.py:268 oxiflash/ui.py:286
 msgid "Save"
 msgstr ""
 
-#: oxiflash/ui.py:266 oxiflash/ui.py:328 oxiflash/ui.py:392
+#: oxiflash/ui.py:269 oxiflash/ui.py:331 oxiflash/ui.py:395
 msgid "Close"
 msgstr ""
 
-#: oxiflash/ui.py:279
+#: oxiflash/ui.py:282
 msgid "Save Log"
 msgstr ""
 
-#: oxiflash/ui.py:283 oxiflash/ui.py:344 oxiflash/ui.py:442 oxiflash/ui.py:710
-#: oxiflash/ui.py:800 oxiflash/ui.py:868
+#: oxiflash/ui.py:286 oxiflash/ui.py:347 oxiflash/ui.py:445 oxiflash/ui.py:762
+#: oxiflash/ui.py:863 oxiflash/ui.py:888 oxiflash/ui.py:956
 msgid "Cancel"
 msgstr ""
 
-#: oxiflash/ui.py:305
+#: oxiflash/ui.py:308
 msgid "About OxiFlash"
 msgstr ""
 
-#: oxiflash/ui.py:306 oxiflash/ui.py:326
+#: oxiflash/ui.py:309 oxiflash/ui.py:329
 msgid "License"
 msgstr ""
 
-#: oxiflash/ui.py:307 oxiflash/ui.py:344 oxiflash/ui.py:800
+#: oxiflash/ui.py:310 oxiflash/ui.py:347 oxiflash/ui.py:863 oxiflash/ui.py:888
 msgid "OK"
 msgstr ""
 
-#: oxiflash/ui.py:315
+#: oxiflash/ui.py:318
 msgid "Create verified bootable Windows and Linux USB drives on Linux."
 msgstr ""
 
-#: oxiflash/ui.py:317
+#: oxiflash/ui.py:320
 msgid ""
 "Independent Linux port inspired by Rufus by Pete Batard.\n"
 "Distributed under the GNU General Public License v3 or later.\n"
@@ -216,174 +212,206 @@ msgid ""
 "util-linux."
 msgstr ""
 
-#: oxiflash/ui.py:351
+#: oxiflash/ui.py:354
 msgid "Temporary staging folder ({:.1f} GiB free):"
 msgstr ""
 
-#: oxiflash/ui.py:352
+#: oxiflash/ui.py:355
 msgid "Select temporary directory"
 msgstr ""
 
-#: oxiflash/ui.py:354
+#: oxiflash/ui.py:357
 msgid "Use system default"
 msgstr ""
 
-#: oxiflash/ui.py:364
+#: oxiflash/ui.py:367
 msgid "Interface language (full window updates on restart):"
 msgstr ""
 
-#: oxiflash/ui.py:389
+#: oxiflash/ui.py:392
 msgid "Checksums"
 msgstr ""
 
-#: oxiflash/ui.py:406
+#: oxiflash/ui.py:409
 msgid "Computing checksums…"
 msgstr ""
 
-#: oxiflash/ui.py:425
+#: oxiflash/ui.py:428
 msgid "Done"
 msgstr ""
 
-#: oxiflash/ui.py:440
+#: oxiflash/ui.py:443
 msgid "Load checksum file"
 msgstr ""
 
-#: oxiflash/ui.py:442 oxiflash/ui.py:710
+#: oxiflash/ui.py:445 oxiflash/ui.py:762
 msgid "Open"
 msgstr ""
 
-#: oxiflash/ui.py:491
+#: oxiflash/ui.py:506
 msgid "Mounted at {}"
 msgstr ""
 
-#: oxiflash/ui.py:493
+#: oxiflash/ui.py:508
 msgid "Unmounted"
 msgstr ""
 
-#: oxiflash/ui.py:496
+#: oxiflash/ui.py:511
 msgid "Select a USB drive."
 msgstr ""
 
-#: oxiflash/ui.py:498
+#: oxiflash/ui.py:513
 msgid "No eligible USB drives found."
 msgstr ""
 
-#: oxiflash/ui.py:503
+#: oxiflash/ui.py:518
 msgid "Image exceeds the available device capacity."
 msgstr ""
 
-#: oxiflash/ui.py:505
-msgid "Direct writing requires a whole number of 512-byte sectors."
+#: oxiflash/ui.py:520
+msgid "Direct writing requires a whole number of logical sectors."
 msgstr ""
 
-#: oxiflash/ui.py:507
+#: oxiflash/ui.py:522
 msgid "Preview only. This mode/filesystem combination is not yet writable."
 msgstr ""
 
-#: oxiflash/ui.py:509
-msgid "Writing requires 512-byte logical sectors."
+#: oxiflash/ui.py:524
+msgid "Unsupported logical sector size (requires 512 or 4096 bytes)."
 msgstr ""
 
-#: oxiflash/ui.py:655 oxiflash/ui.py:851
+#: oxiflash/ui.py:526
+msgid ""
+"Legacy BIOS MBR or unaligned DD images are unsupported on 4Kn drives; choose "
+"GPT."
+msgstr ""
+
+#: oxiflash/ui.py:654
+msgid "Non bootable"
+msgstr ""
+
+#: oxiflash/ui.py:656
+msgid "FreeDOS"
+msgstr ""
+
+#: oxiflash/ui.py:657
+msgid "Disk or ISO image (Please select)"
+msgstr ""
+
+#: oxiflash/ui.py:697 oxiflash/ui.py:939
 msgid "Direct disk image (DD)"
 msgstr ""
 
-#: oxiflash/ui.py:690
+#: oxiflash/ui.py:742
 msgid "Scanning boot image…"
 msgstr ""
 
-#: oxiflash/ui.py:691
+#: oxiflash/ui.py:743
 msgid "Scanning image…"
 msgstr ""
 
-#: oxiflash/ui.py:706
+#: oxiflash/ui.py:758
 msgid "Select a boot image"
 msgstr ""
 
-#: oxiflash/ui.py:712
-msgid "Boot images (*.iso, *.img, *.dd, *.vhd, *.gz, *.xz, *.zst, *.zip)"
+#: oxiflash/ui.py:764
+msgid ""
+"Boot images (*.iso, *.img, *.dd, *.vhd, *.vhdx, *.qcow2, *.gz, *.xz, *.zst, "
+"*.zip)"
 msgstr ""
 
-#: oxiflash/ui.py:773 oxiflash/ui.py:983
+#: oxiflash/ui.py:826 oxiflash/ui.py:1101
 msgid "Stopped"
 msgstr ""
 
-#: oxiflash/ui.py:799
+#: oxiflash/ui.py:862
+msgid "Windows To Go Edition"
+msgstr ""
+
+#: oxiflash/ui.py:868
+msgid "Select Windows edition to install:"
+msgstr ""
+
+#: oxiflash/ui.py:887
 msgid "Windows User Experience"
 msgstr ""
 
-#: oxiflash/ui.py:805
+#: oxiflash/ui.py:893
 msgid "Customize Windows installation:"
 msgstr ""
 
-#: oxiflash/ui.py:806
+#: oxiflash/ui.py:894
 msgid "Remove requirement for 4GB+ RAM, Secure Boot and TPM 2.0"
 msgstr ""
 
-#: oxiflash/ui.py:808
+#: oxiflash/ui.py:896
 msgid "Remove requirement for an online Microsoft account"
 msgstr ""
 
-#: oxiflash/ui.py:809
+#: oxiflash/ui.py:897
 msgid "Create a local account with username:"
 msgstr ""
 
-#: oxiflash/ui.py:815
+#: oxiflash/ui.py:903
 msgid "Disable data collection (Skip privacy questions)"
 msgstr ""
 
-#: oxiflash/ui.py:816
+#: oxiflash/ui.py:904
 msgid "Disable BitLocker automatic device encryption"
 msgstr ""
 
-#: oxiflash/ui.py:847
+#: oxiflash/ui.py:935
 msgid "WARNING: ALL DATA ON DEVICE '{}' WILL BE DESTROYED."
 msgstr ""
 
-#: oxiflash/ui.py:869
+#: oxiflash/ui.py:957
 msgid "Erase and write"
 msgstr ""
 
-#: oxiflash/ui.py:883
+#: oxiflash/ui.py:971
 msgid "CANCEL"
 msgstr ""
 
-#: oxiflash/ui.py:885
+#: oxiflash/ui.py:973
 msgid "Preparing installer"
 msgstr ""
 
-#: oxiflash/ui.py:912
+#: oxiflash/ui.py:1000
 msgid "Checking source SHA-256"
 msgstr ""
 
-#: oxiflash/ui.py:931
+#: oxiflash/ui.py:1025
 msgid "Opening the selected drive"
 msgstr ""
 
-#: oxiflash/ui.py:985
+#: oxiflash/ui.py:1076
+msgid "Opening NTFS OS partition on target drive"
+msgstr ""
+
+#: oxiflash/ui.py:1103
 msgid "Written"
 msgstr ""
 
-#: oxiflash/ui.py:985
+#: oxiflash/ui.py:1103
 msgid "Verified"
 msgstr ""
 
-#: oxiflash/ui.py:1003
+#: oxiflash/ui.py:1121
 msgid "Cancel active write?"
 msgstr ""
 
-#: oxiflash/ui.py:1006
+#: oxiflash/ui.py:1124
 msgid "Cancelling while writing will leave incomplete media on the USB drive."
 msgstr ""
 
-#: oxiflash/ui.py:1008
+#: oxiflash/ui.py:1126
 msgid "Continue writing"
 msgstr ""
 
-#: oxiflash/ui.py:1008
+#: oxiflash/ui.py:1126
 msgid "Cancel write"
 msgstr ""
 
-#: oxiflash/ui.py:1016
+#: oxiflash/ui.py:1134
 msgid "Cancelling - Please wait…"
 msgstr ""

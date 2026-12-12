@@ -12,9 +12,10 @@ from threading import Event
 import unittest
 
 from oxiflash.devices import Device, MIB
-from oxiflash.images import find_uefi_ntfs_image, inspect_image
+from oxiflash.images import find_uefi_ntfs_image, freedos_image, inspect_image, nonbootable_image
 from oxiflash.rust_backend import (
     find_rust_binary,
+    inspect_wim_editions,
     run_bad_blocks,
     run_rust_write,
     supports_rust_write,
@@ -334,6 +335,31 @@ class RustBackendTests(unittest.TestCase):
                 )
             self.assertEqual(res_zip.digest, hashlib.sha256(payload).hexdigest())
 
+            if shutil.which("qemu-img") and shutil.which("qemu-nbd"):
+                src_raw = root / "virt_src.raw"
+                src_raw.write_bytes(payload)
+                for fmt in ("vhdx", "qcow2"):
+                    virt = root / f"virt.{fmt}"
+                    subprocess.run(["qemu-img", "convert", "-f", "raw", "-O", fmt, str(src_raw), str(virt)], check=True)
+                    img_v = inspect_image(virt)
+                    dst_v = root / f"virt_{fmt}.target"
+                    dst_v.write_bytes(b"\x00" * (3 * MIB))
+                    with dst_v.open("r+b") as target_f:
+                        res_v = run_rust_write(
+                            target_f.fileno(),
+                            img_v,
+                            None,
+                            root,
+                            Event(),
+                            lambda _m, _f: None,
+                            lambda: None,
+                            raw=True,
+                            verify_mode="full",
+                            force_direct=True,
+                        )
+                    self.assertEqual(res_v.digest, hashlib.sha256(payload).hexdigest())
+                    self.assertEqual(dst_v.read_bytes()[: len(payload)], bytes(payload))
+
     @unittest.skipUnless(
         shutil.which("genisoimage") and shutil.which("grub-mkimage") and shutil.which("/sbin/mkfs.ext4"),
         "genisoimage, grub-mkimage, and mkfs.ext4 required",
@@ -374,6 +400,115 @@ class RustBackendTests(unittest.TestCase):
             self.assertEqual(len(res.digest), 64)
             cfg = subprocess.check_output(["mtype", "-i", f"{dst}@@{MIB}", "::/boot/grub/grub.cfg"])
             self.assertIn(b"persistent --", cfg)
+
+
+    def test_rust_nonbootable_and_freedos_format_over_pass_fd(self):
+        self.assertTrue(supports_rust_write(False, scheme="GPT", filesystem="ext4", boot_kind="nonboot"))
+        self.assertTrue(supports_rust_write(False, scheme="MBR", filesystem="FAT32", boot_kind="freedos"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fd_img = freedos_image()
+            dst_fd = root / "freedos.img"
+            dst_fd.write_bytes(b"\x00" * (64 * MIB))
+            with dst_fd.open("r+b") as target_f:
+                res = run_rust_write(
+                    target_f.fileno(),
+                    fd_img,
+                    None,
+                    root,
+                    Event(),
+                    lambda _m, _f: None,
+                    lambda: None,
+                    raw=False,
+                    scheme="MBR",
+                    filesystem="FAT32",
+                    volume_label="FREEDOS",
+                    verify_mode="full",
+                    force_direct=True,
+                )
+            self.assertEqual(len(res.digest), 64)
+            listing = subprocess.check_output(["mdir", "-i", f"{dst_fd}@@{MIB}", "::/"], text=True)
+            self.assertIn("KERNEL   SYS", listing)
+            self.assertIn("COMMAND  COM", listing)
+
+            nb_img = nonbootable_image()
+            dst_ext4 = root / "empty_ext4.img"
+            dst_ext4.write_bytes(b"\x00" * (64 * MIB))
+            with dst_ext4.open("r+b") as target_f:
+                res2 = run_rust_write(
+                    target_f.fileno(),
+                    nb_img,
+                    None,
+                    root,
+                    Event(),
+                    lambda _m, _f: None,
+                    lambda: None,
+                    raw=False,
+                    scheme="GPT",
+                    filesystem="ext4",
+                    volume_label="LINUX_USB",
+                    verify_mode="fast",
+                    force_direct=True,
+                )
+            self.assertEqual(len(res2.digest), 64)
+
+    @unittest.skipUnless(
+        shutil.which("genisoimage") and shutil.which("wimlib-imagex") and shutil.which("/sbin/mkfs.ntfs"),
+        "genisoimage, wimlib-imagex, and mkfs.ntfs required",
+    )
+    def test_rust_windows_to_go_mode_and_edition_inspection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wim_tree = root / "wim"
+            (wim_tree / "Windows" / "Boot" / "EFI").mkdir(parents=True)
+            (wim_tree / "Windows" / "system32").mkdir(parents=True)
+            (wim_tree / "Windows" / "Boot" / "EFI" / "bootmgfw.efi").write_bytes(b"BOOTMGFW")
+            (wim_tree / "Windows" / "system32" / "winload.efi").write_bytes(b"WINLOAD")
+            wim_file = root / "install.wim"
+            subprocess.run(
+                ["wimlib-imagex", "capture", str(wim_tree), str(wim_file), "Win11 Home", "--compress=none"],
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
+            iso_tree = root / "iso"
+            (iso_tree / "efi" / "boot").mkdir(parents=True)
+            (iso_tree / "sources").mkdir(parents=True)
+            (iso_tree / "efi" / "boot" / "bootx64.efi").write_bytes(b"EFI")
+            (iso_tree / "sources" / "boot.wim").write_bytes(b"BOOT")
+            shutil.copy(wim_file, iso_tree / "sources" / "install.wim")
+            iso_path = root / "win.iso"
+            subprocess.run(["genisoimage", "-quiet", "-J", "-R", "-o", str(iso_path), str(iso_tree)], check=True)
+
+            img = inspect_image(iso_path)
+            self.assertIn("Windows To Go", img.modes)
+            self.assertTrue(supports_rust_write(False, scheme="GPT", filesystem="NTFS", mode="Windows To Go"))
+            editions = inspect_wim_editions(iso_path)
+            self.assertEqual(editions[0][0], 1)
+            self.assertEqual(editions[0][2], "Win11 Home")
+
+            dst = root / "wtg.img"
+            dst.write_bytes(b"\x00" * (160 * MIB))
+            with dst.open("r+b") as target_f:
+                res = run_rust_write(
+                    target_f.fileno(),
+                    img,
+                    None,
+                    root,
+                    Event(),
+                    lambda _m, _f: None,
+                    lambda: None,
+                    raw=False,
+                    mode="Windows To Go",
+                    scheme="GPT",
+                    filesystem="NTFS",
+                    volume_label="WINTOGO",
+                    verify_mode="fast",
+                    force_direct=True,
+                    wim_index=1,
+                )
+            self.assertEqual(len(res.digest), 64)
+            bcd = subprocess.check_output(["mtype", "-i", f"{dst}@@{MIB}", "::/EFI/Microsoft/Boot/BCD"])
+            self.assertTrue(bcd.startswith(b"regf"))
 
 
 if __name__ == "__main__":

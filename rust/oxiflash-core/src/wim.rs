@@ -53,6 +53,16 @@ struct WimUpdateCommand {
 const WIMLIB_OPEN_FLAG_CHECK_INTEGRITY: c_int = 0x0000_0001;
 const WIMLIB_OPEN_FLAG_WRITE_ACCESS: c_int = 0x0000_0004;
 const WIMLIB_UPDATE_OP_ADD: c_int = 0;
+const WIMLIB_EXTRACT_FLAG_NTFS: c_int = 0x0000_0001;
+const WIMLIB_EXTRACT_FLAG_RPFIX: c_int = 0x0000_0100;
+
+/// One image edition inside a WIM/ESD archive.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WimImageInfo {
+    pub index: u32,
+    pub name: String,
+    pub total_bytes: u64,
+}
 
 extern "C" {
     fn wimlib_global_init(init_flags: c_int) -> c_int;
@@ -76,6 +86,20 @@ extern "C" {
         update_flags: c_int,
     ) -> c_int;
     fn wimlib_overwrite(wim: *mut WimStruct, write_flags: c_int, num_threads: c_uint) -> c_int;
+    fn wimlib_extract_image(
+        wim: *mut WimStruct,
+        image: c_int,
+        target: *const c_char,
+        extract_flags: c_int,
+    ) -> c_int;
+    fn wimlib_extract_paths(
+        wim: *mut WimStruct,
+        image: c_int,
+        target: *const c_char,
+        paths: *const *const c_char,
+        num_paths: usize,
+        extract_flags: c_int,
+    ) -> c_int;
     fn wimlib_get_error_string(code: c_int) -> *const c_char;
 }
 
@@ -223,6 +247,213 @@ pub fn inject_autounattend(boot_wim: &Path, xml_path: &Path) -> Result<u32, Stri
     Ok(target_index)
 }
 
+fn read_range_from_iso_source<R: std::io::Read + std::io::Seek>(
+    iso: &mut R,
+    source: &crate::iso::IsoPayloadSource,
+    offset: u64,
+    len: usize,
+) -> std::io::Result<Vec<u8>> {
+    use std::io::SeekFrom;
+    match source {
+        crate::iso::IsoPayloadSource::Inline(bytes) => {
+            let start = (offset as usize).min(bytes.len());
+            let end = start.saturating_add(len).min(bytes.len());
+            Ok(bytes[start..end].to_vec())
+        }
+        crate::iso::IsoPayloadSource::Extents(exts) => {
+            let mut out = Vec::with_capacity(len);
+            let mut cur = 0u64;
+            let want_end = offset.saturating_add(len as u64);
+            for &(ext_off, ext_len) in exts {
+                let ext_end = cur.saturating_add(ext_len);
+                if ext_end <= offset {
+                    cur = ext_end;
+                    continue;
+                }
+                if cur >= want_end {
+                    break;
+                }
+                let local_start = offset.saturating_sub(cur);
+                let take = (ext_len - local_start).min(want_end - (cur + local_start)) as usize;
+                iso.seek(SeekFrom::Start(ext_off + local_start))?;
+                let prev = out.len();
+                out.resize(prev + take, 0);
+                iso.read_exact(&mut out[prev..prev + take])?;
+                cur = ext_end;
+            }
+            Ok(out)
+        }
+    }
+}
+
+fn decode_wim_xml_bytes(raw: &[u8]) -> String {
+    let body = if raw.starts_with(&[0xFF, 0xFE]) {
+        &raw[2..]
+    } else {
+        raw
+    };
+    let units: Vec<u16> = body
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
+fn extract_tag_text<'a>(block: &'a str, tag: &str) -> Option<&'a str> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let start = block.find(&open)? + open.len();
+    let end = block[start..].find(&close)? + start;
+    Some(block[start..end].trim())
+}
+
+/// Parse `<IMAGE INDEX="...">` blocks from a WIM/ESD XML catalog.
+pub fn parse_wim_xml_editions(xml: &str) -> Vec<WimImageInfo> {
+    let mut out = Vec::new();
+    let mut rest = xml;
+    while let Some(pos) = rest.find("<IMAGE INDEX=\"") {
+        rest = &rest[pos + 14..];
+        let Some(q) = rest.find('"') else {
+            break;
+        };
+        let Ok(index) = rest[..q].parse::<u32>() else {
+            continue;
+        };
+        let Some(end) = rest.find("</IMAGE>") else {
+            break;
+        };
+        let block = &rest[q..end];
+        let name = extract_tag_text(block, "DISPLAYNAME")
+            .filter(|s| !s.is_empty())
+            .or_else(|| extract_tag_text(block, "NAME"))
+            .unwrap_or("Windows")
+            .to_string();
+        let total_bytes = extract_tag_text(block, "TOTALBYTES")
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0);
+        out.push(WimImageInfo {
+            index,
+            name,
+            total_bytes,
+        });
+        rest = &rest[end + 8..];
+    }
+    out
+}
+
+/// Inspect image editions from a `.wim`/`.esd` file or directly from `sources/install.{wim,esd}` inside an ISO.
+pub fn inspect_wim_images(path: &Path) -> Result<Vec<WimImageInfo>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+
+    let lower = path.to_string_lossy().to_ascii_lowercase();
+    let xml_bytes = if lower.ends_with(".iso") {
+        let iso_tree = crate::iso::IsoTree::open(path).map_err(|e| e.to_string())?;
+        let wim_entry = iso_tree
+            .entries
+            .iter()
+            .find(|e| {
+                !e.is_dir
+                    && (e.rel_path.eq_ignore_ascii_case("sources/install.wim")
+                        || e.rel_path.eq_ignore_ascii_case("sources/install.esd"))
+            })
+            .ok_or_else(|| "ISO does not contain sources/install.wim or sources/install.esd".to_string())?;
+        let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let hdr = read_range_from_iso_source(&mut f, &wim_entry.source, 0, 96)
+            .map_err(|e| e.to_string())?;
+        if hdr.len() < 96 || !hdr.starts_with(b"MSWIM\0\0\0") {
+            return Err("Invalid WIM header in ISO sources/install image".into());
+        }
+        let xml_off = u64::from_le_bytes(hdr[80..88].try_into().unwrap());
+        let xml_sz = (u64::from_le_bytes(hdr[72..80].try_into().unwrap()) & 0x00FF_FFFF_FFFF_FFFF)
+            .min(4 * 1024 * 1024) as usize;
+        read_range_from_iso_source(&mut f, &wim_entry.source, xml_off, xml_sz)
+            .map_err(|e| e.to_string())?
+    } else {
+        let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let mut hdr = [0u8; 96];
+        f.read_exact(&mut hdr).map_err(|e| e.to_string())?;
+        if !hdr.starts_with(b"MSWIM\0\0\0") {
+            return Err(format!("{} is not a valid WIM/ESD file", path.display()));
+        }
+        let xml_off = u64::from_le_bytes(hdr[80..88].try_into().unwrap());
+        let xml_sz = (u64::from_le_bytes(hdr[72..80].try_into().unwrap()) & 0x00FF_FFFF_FFFF_FFFF)
+            .min(4 * 1024 * 1024) as usize;
+        f.seek(SeekFrom::Start(xml_off)).map_err(|e| e.to_string())?;
+        let mut buf = vec![0u8; xml_sz];
+        f.read_exact(&mut buf).map_err(|e| e.to_string())?;
+        buf
+    };
+
+    let xml = decode_wim_xml_bytes(&xml_bytes);
+    let editions = parse_wim_xml_editions(&xml);
+    if editions.is_empty() {
+        return Err("No WIM image editions found in XML catalog".into());
+    }
+    Ok(editions)
+}
+
+/// Extract selected internal WIM paths from `image_index` into `dest_dir` cleanly via FFI.
+pub fn extract_wim_paths(
+    wim_path: &Path,
+    image_index: u32,
+    dest_dir: &Path,
+    paths: &[&str],
+) -> Result<(), String> {
+    ensure_init()?;
+    let c_wim = to_cstr(wim_path)?;
+    let c_dst = to_cstr(dest_dir)?;
+    let mut ptr: *mut WimStruct = ptr::null_mut();
+    let rc = unsafe { wimlib_open_wim(c_wim.as_ptr(), 0, &mut ptr) };
+    if rc != 0 {
+        return Err(wim_err("wimlib_open_wim", rc));
+    }
+    let _guard = WimGuard(ptr);
+    let c_paths: Vec<CString> = paths
+        .iter()
+        .map(|s| CString::new(*s).map_err(|_| "Invalid NUL in WIM path".to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let ptrs: Vec<*const c_char> = c_paths.iter().map(|c| c.as_ptr()).collect();
+    let rc = unsafe {
+        wimlib_extract_paths(
+            ptr,
+            image_index as c_int,
+            c_dst.as_ptr(),
+            ptrs.as_ptr(),
+            ptrs.len(),
+            0,
+        )
+    };
+    if rc != 0 {
+        return Err(wim_err("wimlib_extract_paths", rc));
+    }
+    Ok(())
+}
+
+/// Apply `image_index` from `wim_path` directly to an unmounted NTFS target (`/dev/sdXN`, file, or `/proc/self/fd/N`).
+pub fn apply_wim_to_ntfs(wim_path: &Path, image_index: u32, ntfs_target: &str) -> Result<(), String> {
+    ensure_init()?;
+    let c_wim = to_cstr(wim_path)?;
+    let c_dst = CString::new(ntfs_target).map_err(|_| "Invalid NUL in NTFS target path".to_string())?;
+    let mut ptr: *mut WimStruct = ptr::null_mut();
+    let rc = unsafe { wimlib_open_wim(c_wim.as_ptr(), 0, &mut ptr) };
+    if rc != 0 {
+        return Err(wim_err("wimlib_open_wim", rc));
+    }
+    let _guard = WimGuard(ptr);
+    let rc = unsafe {
+        wimlib_extract_image(
+            ptr,
+            image_index as c_int,
+            c_dst.as_ptr(),
+            WIMLIB_EXTRACT_FLAG_NTFS | WIMLIB_EXTRACT_FLAG_RPFIX,
+        )
+    };
+    if rc != 0 {
+        return Err(wim_err("wimlib_extract_image(NTFS)", rc));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,5 +484,17 @@ mod tests {
         let parts = split_wim(&wim, &swm, 600 * 1024, true).unwrap();
         assert!(parts.len() >= 2);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn libwim_ffi_rejects_nul_paths_and_malformed_wims_cleanly() {
+        assert!(inspect_wim_images(Path::new("/nonexistent/path/missing.wim")).is_err());
+        let nul_path = Path::new("/tmp/bad\0path.wim");
+        assert!(split_wim(nul_path, Path::new("/tmp/out.swm"), 1024, false).is_err());
+        assert!(extract_wim_paths(nul_path, 1, Path::new("/tmp"), &["/Windows"]).is_err());
+        assert!(apply_wim_to_ntfs(Path::new("/tmp/bad.wim"), 1, "/tmp/bad\0ntfs").is_err());
+
+        let parsed_bad = parse_wim_xml_editions("<WIM><IMAGE INDEX=\"notnum\"><NAME>X</NAME></IMAGE></WIM>");
+        assert!(parsed_bad.is_empty());
     }
 }

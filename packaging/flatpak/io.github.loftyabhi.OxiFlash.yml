@@ -1,0 +1,31 @@
+app-id: io.github.loftyabhi.OxiFlash
+runtime: org.gnome.Platform
+runtime-version: '46'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: oxiflash
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --talk-name=org.freedesktop.UDisks2
+  - --filesystem=home:ro
+  - --filesystem=/media:ro
+modules:
+  - name: oxiflash
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+    build-commands:
+      - cargo build --release --manifest-path rust/oxiflash-core/Cargo.toml
+      - install -Dm755 rust/oxiflash-core/target/release/oxiflash-core /app/lib/oxiflash/oxiflash-core
+      - install -d /app/lib/oxiflash/oxiflash
+      - cp oxiflash/*.py /app/lib/oxiflash/oxiflash/
+      - install -Dm755 packaging/oxiflash /app/bin/oxiflash
+      - install -Dm644 assets/uefi-ntfs.img /app/share/oxiflash/uefi-ntfs.img
+      - install -Dm644 assets/oxiflash.png /app/share/icons/hicolor/512x512/apps/io.github.loftyabhi.OxiFlash.png
+      - install -Dm644 packaging/io.github.loftyabhi.OxiFlash.metainfo.xml /app/share/metainfo/io.github.loftyabhi.OxiFlash.metainfo.xml
+    sources:
+      - type: dir
+        path: ../..

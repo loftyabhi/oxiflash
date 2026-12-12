@@ -1,13 +1,22 @@
 # OxiFlash Roadmap & Project Status
 
-OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxiflash`). Status as of **10 December 2026 (`v0.3.0`)**.
+OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxiflash`). Status as of **12 December 2026 (`v0.4.0`)**.
 
 ## Product Promise
 
 - **Look:** Familiar single-window layout and field structure inspired by Rufus.
 - **Feel:** Native Rust `O_DIRECT` throughput, honest 15-second moving-rate telemetry (zero page-cache illusions), live log window, and clean defaults.
-- **Ease:** Select USB drive, select ISO/IMG, choose options (plus Windows 11 bypasses if desired), click **START**.
+- **Ease:** Select USB drive, select ISO/IMG (or FreeDOS / Non bootable), choose options (plus Windows 11 bypasses or Windows To Go if desired), click **START** — or run `oxiflash write` from the CLI.
 - **Trust:** Never touches internal disks or system mounts, revalidates kernel block identity (`MAJ:MIN`, `DISK-SEQ`, size, sector size, serial) inside the Rust writer before sector 0, and verifies written bytes before publishing partition tables.
+
+## Shipped in v0.4.0
+
+- **Dynamic/Differencing Virtual Disk Streaming (`nbd_stream.py`):** Streams dynamic `.vhd`, `.vhdx`, `.qcow2`, `.vmdk`, and `.vdi` images via unprivileged `qemu-nbd` Unix socket (`NBD_CMD_READ`) directly into `oxiflash-core` with zero temporary extraction file.
+- **FreeDOS 1.4 & Non-bootable Format-Only Mode (`mbr.rs`, `writer.rs`):** Boot selection choices for **FreeDOS** (`MBR` FAT32 + FreeDOS 1.4 VBR & binaries, verified booting to serial `COM1` under QEMU SeaBIOS) and **Non bootable** empty `FAT32`/`NTFS`/`ext4` formatting.
+- **Native 4K Sector Support (`4Kn`, `sector_size = 4096`):** Full `gpt.rs`, `fat32.rs`, `ntfs.rs`, `mbr.rs`, `badblocks.rs`, `devices.rs`, and `4Kn` repacked `UEFI:NTFS` support, verified with `/sbin/fdisk -b 4096` and booted in QEMU OVMF on `scsi-hd logical_block_size=4096`.
+- **UEFI Windows To Go (`bcd.rs`, `wim.rs`, `writer.rs`):** Pure-Rust `regf` `BCD` hive generator (`QualifiedPartition` GPT locator verified against real Windows 11 `bootmgfw.efi`), fast `~9 ms` WIM/ESD XML edition catalog inspection from ISO extents, GPT `ESP + MSR + NTFS` deployment, and unprivileged UDisks2 partition-3 `libwim` apply (`WIMLIB_EXTRACT_FLAG_NTFS`).
+- **Full CLI Write Subcommands & Multi-Distro Packaging:** Added `oxiflash write` / `list` / `inspect` CLI modes (`tests/test_cli.py`), dynamic `.deb` `amd64`/`arm64` build support, AppStream `.metainfo.xml`, AppImage build script, Arch AUR `PKGBUILD`/`.SRCINFO`, and Flatpak manifest.
+- **Localization & Security Hardening:** Populated complete 97-string `gettext` `.po`/`.mo` catalogs across `en`, `es`, `fr`, `de`, and `hi` (`locale/CONTRIBUTING.md`) plus boundary/malformed-input fuzz tests across `iso.rs`, `fat32.rs`, `ntfs.rs`, and `wim.rs`.
 
 ## Shipped in v0.3.0
 
@@ -34,11 +43,5 @@ OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxif
 
 See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for recorded timings and evidence artifacts.
 
-## Open Follow-ups & Next Milestones
-
-### Short-Term Polish
-- Verify the `v0.3.0` installer on a fresh Ubuntu 24.04 desktop. (`v0.2.0` passed fresh Linux Mint 22.3 Cinnamon live VM install, desktop launch, and virtual USB write/verification. [Mint package test](docs/BENCHMARKS.md#published-package-on-a-clean-mint-desktop))
-- Extend hotplug coverage to physical USB controllers and expand community translations in `locale/`.
-
-### Phase 4: Long Tail
-- Dynamic/differencing VHDX/QCOW2, Windows To Go, FreeDOS / format-only mode, 4K native-sector drives (`4Kn`), `arm64` `.deb` builds, and Flatpak / AppImage / AUR distribution.
+## Ongoing Follow-ups
+- Verify the latest `.deb`, AppImage, Flatpak, and `arm64` artifacts on fresh Ubuntu 24.04 desktop / ARM64 hardware and expand community `locale/` languages as new strings land.

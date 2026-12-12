@@ -13,8 +13,8 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::bootrecords::{
-    BR_FAT32NT_0X1800, BR_FAT32NT_0X3F0, BR_FAT32NT_0X52, BR_FAT32_0X0, MBR_RUFUS_0X0,
-    MBR_SYSLINUX_0X0, MBR_WIN7_0X0,
+    BR_FAT32FD_0X3F0, BR_FAT32FD_0X52, BR_FAT32NT_0X1800, BR_FAT32NT_0X3F0, BR_FAT32NT_0X52,
+    BR_FAT32_0X0, MBR_RUFUS_0X0, MBR_SYSLINUX_0X0, MBR_WIN7_0X0,
 };
 use crate::gpt::{MIB, SECTOR_SIZE};
 
@@ -32,6 +32,7 @@ extern "C" {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MbrBootKind {
     WindowsBootmgr,
+    Dos,
     Syslinux,
     Grub,
     Generic,
@@ -61,11 +62,21 @@ pub fn build_mbr_with_partitions(
     boot_code_440: &[u8],
     partitions: &[(bool, u8, u32, u32)],
 ) -> [u8; 512] {
+    build_mbr_with_partitions_sector_size(disk_bytes, boot_code_440, partitions, SECTOR_SIZE)
+}
+
+/// Build a 512-byte MBR sector parameterized by logical sector size (`512` or `4096`).
+pub fn build_mbr_with_partitions_sector_size(
+    disk_bytes: u64,
+    boot_code_440: &[u8],
+    partitions: &[(bool, u8, u32, u32)],
+    sector_size: u64,
+) -> [u8; 512] {
     let mut mbr = [0u8; 512];
     let copy_len = boot_code_440.len().min(440);
     mbr[0..copy_len].copy_from_slice(&boot_code_440[0..copy_len]);
 
-    let disk_sig = ((disk_bytes / SECTOR_SIZE) as u32) ^ 0x4F58_4946;
+    let disk_sig = ((disk_bytes / sector_size.max(512)) as u32) ^ 0x4F58_4946;
     mbr[440..444].copy_from_slice(&disk_sig.to_le_bytes());
 
     for (idx, &(active, part_type, start_lba, sectors)) in partitions.iter().take(4).enumerate() {
@@ -92,24 +103,45 @@ pub fn build_mbr_sector(
     boot: MbrBootKind,
 ) -> [u8; 512] {
     let code = match boot {
-        MbrBootKind::WindowsBootmgr => &MBR_WIN7_0X0[..],
+        MbrBootKind::WindowsBootmgr | MbrBootKind::Dos => &MBR_WIN7_0X0[..],
         MbrBootKind::Syslinux => &MBR_SYSLINUX_0X0[..],
         MbrBootKind::Grub | MbrBootKind::Generic => &MBR_RUFUS_0X0[..],
     };
     build_mbr_with_partitions(disk_bytes, code, &[(true, part_type, start_lba, sectors)])
 }
 
-/// Patch Windows BOOTMGR FAT32 bootstrap code onto reserved sectors without altering the BPB.
-pub fn patch_fat32_windows_bootmgr_vbr(reserved_prefix: &mut [u8]) {
+fn patch_fat32_vbr_common(
+    reserved_prefix: &mut [u8],
+    code_52: &[u8],
+    code_3f0: &[u8],
+    code_1800: Option<&[u8]>,
+) {
     if reserved_prefix.len() < 0x1A00 {
         return;
     }
     reserved_prefix[0..BR_FAT32_0X0.len()].copy_from_slice(&BR_FAT32_0X0);
-    reserved_prefix[0x52..0x52 + BR_FAT32NT_0X52.len()].copy_from_slice(&BR_FAT32NT_0X52);
-    reserved_prefix[0x3F0..0x3F0 + BR_FAT32NT_0X3F0.len()].copy_from_slice(&BR_FAT32NT_0X3F0);
-    reserved_prefix[0x1800..0x1800 + BR_FAT32NT_0X1800.len()].copy_from_slice(&BR_FAT32NT_0X1800);
-    // Keep backup boot sector + FSInfo mirrored cleanly at sector 6..7.
-    reserved_prefix.copy_within(0..1024, 6 * 512);
+    reserved_prefix[0x52..0x52 + code_52.len()].copy_from_slice(code_52);
+    reserved_prefix[0x3F0..0x3F0 + code_3f0.len()].copy_from_slice(code_3f0);
+    if let Some(tail) = code_1800 {
+        reserved_prefix[0x1800..0x1800 + tail.len()].copy_from_slice(tail);
+    }
+    let mirror = if code_1800.is_some() { 1024 } else { 1536 };
+    reserved_prefix.copy_within(0..mirror, 6 * 512);
+}
+
+/// Patch Windows BOOTMGR FAT32 bootstrap code onto reserved sectors without altering the BPB.
+pub fn patch_fat32_windows_bootmgr_vbr(reserved_prefix: &mut [u8]) {
+    patch_fat32_vbr_common(
+        reserved_prefix,
+        &BR_FAT32NT_0X52,
+        &BR_FAT32NT_0X3F0,
+        Some(&BR_FAT32NT_0X1800),
+    );
+}
+
+/// Patch FreeDOS FAT32 bootstrap code onto reserved sectors without altering the BPB.
+pub fn patch_fat32_freedos_vbr(reserved_prefix: &mut [u8]) {
+    patch_fat32_vbr_common(reserved_prefix, &BR_FAT32FD_0X52, &BR_FAT32FD_0X3F0, None);
 }
 
 fn run_fd_tool(cmd: &mut Command, target_fd: RawFd, label: &str) -> Result<(), String> {

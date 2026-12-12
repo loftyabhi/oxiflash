@@ -16,6 +16,8 @@ import subprocess
 import tempfile
 import zipfile
 
+from oxiflash.nbd_stream import VIRTUAL_DISK_FORMATS, probe_virtual_disk
+
 UEFI_NTFS_SHA256 = "72683fa1250eeea772d3399277b434d4e55ba8dd0dc926e52d817e701fc2eb9e"
 
 
@@ -27,6 +29,18 @@ def find_uefi_ntfs_image():
     )
     for candidate in candidates:
         if candidate.is_file():
+            return candidate
+    return None
+
+
+def find_freedos_dir():
+    """Locate bundled FreeDOS 1.4 system files (KERNEL.SYS + COMMAND.COM) if present."""
+    candidates = (
+        Path("/usr/share/oxiflash/freedos"),
+        Path(__file__).resolve().parent.parent / "assets" / "freedos",
+    )
+    for candidate in candidates:
+        if (candidate / "KERNEL.SYS").is_file() and (candidate / "COMMAND.COM").is_file():
             return candidate
     return None
 
@@ -77,15 +91,28 @@ class Image:
     compressed_kind: str = ""
     uncompressed_bytes: int = 0
     inner_name: str = ""
+    boot_kind: str = ""
 
     @property
     def modes(self):
+        if self.boot_kind == "nonboot":
+            return ["Format only"]
+        if self.boot_kind == "freedos":
+            return ["FreeDOS"]
         modes = ["ISO extraction"] if self.bios or self.efi else []
+        if self.windows and self.efi:
+            modes.append("Windows To Go")
         if self.raw:
             modes.append("DD image")
         return modes
 
     def filesystems(self, mode):
+        if self.boot_kind == "nonboot":
+            return ["FAT32", "NTFS", "ext4"]
+        if self.boot_kind == "freedos":
+            return ["FAT32"]
+        if mode == "Windows To Go":
+            return ["NTFS"]
         if mode == "DD image":
             return []
         default = "NTFS" if self.large_files or (self.windows and not self.efi) else "FAT32"
@@ -98,6 +125,12 @@ class Image:
         return choices
 
     def partition_schemes(self, mode):
+        if self.boot_kind == "nonboot":
+            return ["GPT", "MBR"]
+        if self.boot_kind == "freedos":
+            return ["MBR"]
+        if mode == "Windows To Go":
+            return ["GPT"]
         if mode == "DD image":
             return []
         schemes = []
@@ -114,6 +147,12 @@ class Image:
         return schemes
 
     def target_systems(self, mode, scheme):
+        if self.boot_kind == "nonboot":
+            return ["Non bootable"]
+        if self.boot_kind == "freedos":
+            return ["BIOS (or UEFI-CSM)"]
+        if mode == "Windows To Go":
+            return ["UEFI (non CSM)"]
         if mode == "DD image":
             return []
         if scheme == "GPT":
@@ -125,11 +164,21 @@ class Image:
         return ["BIOS (or UEFI-CSM)"]
 
     def suggested_label(self, filesystem="FAT32"):
+        if self.boot_kind == "freedos":
+            return sanitize_label("FREEDOS", filesystem or "FAT32", fallback="FREEDOS")
+        if self.boot_kind == "nonboot":
+            return sanitize_label("OXIFLASH", filesystem or "FAT32", fallback="OXIFLASH")
         default = "WIN_INSTALL" if self.windows else self.path.stem
         return sanitize_label(self.volume_label or default, filesystem or "FAT32", fallback=default)
 
     def can_write(self, mode, filesystem, scheme="GPT"):
         """Return whether this mode/filesystem/scheme combination has an active backend writer."""
+        if self.boot_kind == "nonboot":
+            return scheme in ("GPT", "MBR") and filesystem in ("FAT32", "NTFS", "ext4")
+        if self.boot_kind == "freedos":
+            return scheme == "MBR" and filesystem == "FAT32" and find_freedos_dir() is not None
+        if mode == "Windows To Go":
+            return self.windows and self.efi and scheme == "GPT" and filesystem == "NTFS" and shutil.which("mkfs.ntfs") is not None
         if mode == "DD image":
             return self.raw and self.bytes % 512 == 0
         if mode != "ISO extraction":
@@ -158,6 +207,14 @@ class Image:
         return False
 
     def preview(self, mode, filesystem=None, scheme=None):
+        if self.boot_kind == "nonboot":
+            scheme = scheme or "GPT"
+            filesystem = filesystem or "FAT32"
+            return f"{scheme}  ·  Non bootable  ·  Empty {filesystem}"
+        if self.boot_kind == "freedos":
+            return "MBR  ·  BIOS (or UEFI-CSM)  ·  FreeDOS 1.4 (FAT32)"
+        if mode == "Windows To Go":
+            return "GPT  ·  UEFI (non CSM)  ·  Windows To Go (ESP + MSR + NTFS)"
         if mode == "DD image":
             return "Partition scheme, firmware target and filesystem come from the image."
         schemes = self.partition_schemes(mode)
@@ -172,12 +229,37 @@ class Image:
         return details
 
 
+def nonbootable_image():
+    """Return a synthetic boot selection representing an empty Non-bootable format."""
+    return Image(
+        path=Path("Non bootable"),
+        bytes=0,
+        raw=False,
+        volume_label="OXIFLASH",
+        archive_type="format",
+        boot_kind="nonboot",
+    )
+
+
+def freedos_image():
+    """Return a synthetic boot selection representing a bootable FreeDOS 1.4 USB."""
+    return Image(
+        path=Path("FreeDOS"),
+        bytes=0,
+        raw=False,
+        bios=True,
+        volume_label="FREEDOS",
+        archive_type="freedos",
+        boot_kind="freedos",
+    )
+
+
 def _inspect_compressed_raw(path, metadata, fingerprint):
     """Inspect .img.gz/.img.xz/.img.zst/.zip/.vhd raw disk images without extracting to disk."""
     lower = path.name.lower()
     if lower.endswith(".vhd"):
-        if metadata.st_size < 1024 or (metadata.st_size - 512) % 512 != 0:
-            raise ValueError("VHD file size must hold a sector-aligned disk plus a 512-byte footer.")
+        if metadata.st_size < 1024:
+            raise ValueError("VHD file is too small.")
         with path.open("rb") as f:
             head = f.read(512)
             f.seek(metadata.st_size - 512)
@@ -185,20 +267,50 @@ def _inspect_compressed_raw(path, metadata, fingerprint):
         if not footer.startswith(b"conectix"):
             raise ValueError("Unsupported VHD image (missing conectix footer).")
         disk_type = struct.unpack_from(">I", footer, 60)[0]
-        if disk_type != 2:
-            raise ValueError("Only fixed VHD disk images are supported.")
-        if head[510:512] != b"\x55\xaa":
-            raise ValueError("VHD disk header has no boot-sector marker.")
-        payload_bytes = metadata.st_size - 512
-        return Image(
-            path,
-            payload_bytes,
-            True,
-            fingerprint=fingerprint,
-            volume_label=path.stem,
-            compressed_kind="vhd",
-            uncompressed_bytes=payload_bytes,
-        )
+        if disk_type == 2:
+            if (metadata.st_size - 512) % 512 != 0:
+                raise ValueError("Fixed VHD payload is not 512-byte aligned.")
+            if head[510:512] != b"\x55\xaa":
+                raise ValueError("VHD disk header has no boot-sector marker.")
+            payload_bytes = metadata.st_size - 512
+            return Image(
+                path,
+                payload_bytes,
+                True,
+                fingerprint=fingerprint,
+                volume_label=path.stem,
+                compressed_kind="vhd",
+                uncompressed_bytes=payload_bytes,
+            )
+        if disk_type in (3, 4):
+            v_size, v_head = probe_virtual_disk(path, "vpc")
+            if v_head[510:512] != b"\x55\xaa":
+                raise ValueError("Dynamic VHD disk header has no boot-sector marker.")
+            return Image(
+                path,
+                v_size,
+                True,
+                fingerprint=fingerprint,
+                volume_label=path.stem,
+                compressed_kind="nbd:vpc",
+                uncompressed_bytes=v_size,
+            )
+        raise ValueError(f"Unsupported VHD disk type ({disk_type}).")
+
+    for ext, fmt in VIRTUAL_DISK_FORMATS.items():
+        if lower.endswith(ext):
+            v_size, v_head = probe_virtual_disk(path, fmt)
+            if v_head[510:512] != b"\x55\xaa":
+                raise ValueError("Virtual disk header has no boot-sector marker.")
+            return Image(
+                path,
+                v_size,
+                True,
+                fingerprint=fingerprint,
+                volume_label=path.stem,
+                compressed_kind=f"nbd:{fmt}",
+                uncompressed_bytes=v_size,
+            )
 
     if lower.endswith(".zip"):
         with zipfile.ZipFile(path) as zf:
@@ -289,7 +401,7 @@ def inspect_image(filename):
             raise ValueError("Disk image has no boot-sector marker.")
         return Image(path, metadata.st_size, True, fingerprint=fingerprint, volume_label=path.stem)
     if path.suffix.lower() != ".iso":
-        raise ValueError("Choose an ISO, IMG/DD, fixed VHD, or .gz/.xz/.zst/.zip disk image.")
+        raise ValueError("Choose an ISO, IMG/DD, VHD/VHDX/QCOW2, or .gz/.xz/.zst/.zip disk image.")
 
     iso_label = read_iso_volume_label(path)
 

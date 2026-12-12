@@ -1,24 +1,115 @@
 msgid ""
 msgstr ""
+"Project-Id-Version: oxiflash 0.4.0\n"
+"PO-Revision-Date: 2026-12-12 09:40+0530\n"
+"Last-Translator: OxiFlash Contributors <loftyabhi@users.noreply.github.com>\n"
+"Language-Team: OxiFlash Translators <loftyabhi@users.noreply.github.com>\n"
 "Language: hi\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
 msgid "Drive Properties"
 msgstr "ड्राइव गुण"
 
+msgid "Refresh USB devices"
+msgstr "USB डिवाइस रीफ्रेश करें"
+
+msgid "_Device"
+msgstr "_डिवाइस"
+
+msgid "Compute image checksums (MD5, SHA-1, SHA-256, SHA-512)"
+msgstr "इमेज चेकसम गणना करें (MD5, SHA-1, SHA-256, SHA-512)"
+
+msgid "SELECT"
+msgstr "चुनें"
+
+msgid "_Boot selection"
+msgstr "_बूट चयन"
+
+msgid "_Image option"
+msgstr "_इमेज विकल्प"
+
+msgid "_Partition scheme"
+msgstr "_पार्टीशन स्कीम"
+
+msgid "_Target system"
+msgstr "_लक्ष्य सिस्टम"
+
+msgid "0 MB"
+msgstr "0 MB"
+
+msgid "Persistent _partition size"
+msgstr "_स्थायी पार्टीशन आकार"
+
+msgid "Show advanced drive properties"
+msgstr "उन्नत ड्राइव गुण दिखाएँ"
+
+msgid "List USB Hard Drives"
+msgstr "USB हार्ड ड्राइव सूचीबद्ध करें"
+
 msgid "Format Options"
-msgstr "फ़ॉर्मेट विकल्प"
+msgstr "फ़ॉर्मैट विकल्प"
+
+msgid "_Volume label"
+msgstr "_वॉल्यूम लेबल"
+
+msgid "_File system"
+msgstr "_फ़ाइल सिस्टम"
+
+msgid "_Cluster size"
+msgstr "_क्लस्टर आकार"
+
+msgid "Show advanced format options"
+msgstr "उन्नत फ़ॉर्मैट विकल्प दिखाएँ"
+
+msgid "Verification: Full SHA-256 readback (Recommended)"
+msgstr "सत्यापन: पूर्ण SHA-256 जाँच (अनुशंसित)"
+
+msgid "Verification: Fast boot + sample check"
+msgstr "सत्यापन: त्वरित बूट + नमूना जाँच"
+
+msgid "Verification: Flush only (No readback)"
+msgstr "सत्यापन: केवल फ्लश (बिना पुनः पढ़े)"
+
+msgid "Check device for bad blocks"
+msgstr "ख़राब ब्लॉक के लिए डिवाइस जाँचें"
+
+msgid "1 pass"
+msgstr "1 पास"
+
+msgid "2 passes"
+msgstr "2 पास"
+
+msgid "3 passes"
+msgstr "3 पास"
+
+msgid "4 passes"
+msgstr "4 पास"
+
+msgid "Optional publisher SHA-256"
+msgstr "वैकल्पिक प्रकाशक SHA-256"
+
+msgid "Checks a private copy of the image before opening the USB. Requires temporary space equal to the image size."
+msgstr "USB खोलने से पहले इमेज की प्रति जाँचता है। इमेज के बराबर अस्थायी स्थान चाहिए।"
+
+msgid "Load checksum…"
+msgstr "चेकसम लोड करें…"
+
+msgid "Expected source SHA-256"
+msgstr "अपेक्षित स्रोत SHA-256"
 
 msgid "Status"
 msgstr "स्थिति"
 
-msgid "Settings"
-msgstr "सेटिंग्स"
+msgid "Ready"
+msgstr "तैयार"
 
 msgid "About"
 msgstr "परिचय"
+
+msgid "Settings"
+msgstr "सेटिंग्स"
 
 msgid "Log"
 msgstr "लॉग"
@@ -29,20 +120,182 @@ msgstr "शुरू करें"
 msgid "CLOSE"
 msgstr "बंद करें"
 
-msgid "CANCEL"
-msgstr "रद्द करें"
+msgid "Clear"
+msgstr "साफ़ करें"
+
+msgid "Save"
+msgstr "सहेजें"
+
+msgid "Close"
+msgstr "बंद करें"
+
+msgid "Save Log"
+msgstr "लॉग सहेजें"
 
 msgid "Cancel"
 msgstr "रद्द करें"
 
+msgid "About OxiFlash"
+msgstr "OxiFlash के बारे में"
+
+msgid "License"
+msgstr "लाइसेंस"
+
 msgid "OK"
 msgstr "ठीक है"
 
-msgid "Ready"
-msgstr "तैयार"
+msgid "Create verified bootable Windows and Linux USB drives on Linux."
+msgstr "Linux पर सत्यापित बूटेबल Windows और Linux USB ड्राइव बनाएँ।"
 
-msgid "Check device for bad blocks"
-msgstr "खराब ब्लॉक के लिए डिवाइस जांचें"
+msgid "Independent Linux port inspired by Rufus by Pete Batard.\nDistributed under the GNU General Public License v3 or later.\nThird-party tools: UEFI:NTFS, wimlib, ntfs-3g, 7-Zip, dosfstools, mtools, util-linux."
+msgstr "Pete Batard के Rufus से प्रेरित स्वतंत्र Linux पोर्ट।\nGNU General Public License v3 या बाद के संस्करण के तहत वितरित।\nतृतीय-पक्ष टूल: UEFI:NTFS, wimlib, ntfs-3g, 7-Zip, dosfstools, mtools, util-linux."
 
-msgid "Persistent _partition size"
-msgstr "स्थायी _पार्टीशन आकार"
+msgid "Temporary staging folder ({:.1f} GiB free):"
+msgstr "अस्थायी फ़ोल्डर ({:.1f} GiB खाली):"
+
+msgid "Select temporary directory"
+msgstr "अस्थायी फ़ोल्डर चुनें"
+
+msgid "Use system default"
+msgstr "सिस्टम डिफ़ॉल्ट उपयोग करें"
+
+msgid "Interface language (full window updates on restart):"
+msgstr "इंटरफ़ेस भाषा (पूर्ण परिवर्तन पुनः आरंभ पर लागू होंगे):"
+
+msgid "Checksums"
+msgstr "चेकसम"
+
+msgid "Computing checksums…"
+msgstr "चेकसम गणना हो रही है…"
+
+msgid "Done"
+msgstr "पूर्ण"
+
+msgid "Load checksum file"
+msgstr "चेकसम फ़ाइल लोड करें"
+
+msgid "Open"
+msgstr "खोलें"
+
+msgid "Mounted at {}"
+msgstr "{} पर माउंट"
+
+msgid "Unmounted"
+msgstr "अनमाउंट"
+
+msgid "Select a USB drive."
+msgstr "USB ड्राइव चुनें।"
+
+msgid "No eligible USB drives found."
+msgstr "कोई उपयुक्त USB ड्राइव नहीं मिली।"
+
+msgid "Image exceeds the available device capacity."
+msgstr "इमेज उपलब्ध डिवाइस क्षमता से बड़ी है।"
+
+msgid "Direct writing requires a whole number of logical sectors."
+msgstr "डायरेक्ट लेखन के लिए पूर्ण लॉजिकल सेक्टर आवश्यक हैं।"
+
+msgid "Preview only. This mode/filesystem combination is not yet writable."
+msgstr "केवल पूर्वावलोकन। यह संयोजन अभी लिखने योग्य नहीं है।"
+
+msgid "Unsupported logical sector size (requires 512 or 4096 bytes)."
+msgstr "असमर्थित लॉजिकल सेक्टर आकार (512 या 4096 बाइट आवश्यक)।"
+
+msgid "Legacy BIOS MBR or unaligned DD images are unsupported on 4Kn drives; choose GPT."
+msgstr "4Kn ड्राइव पर Legacy BIOS MBR या असमरेखित DD समर्थित नहीं हैं; GPT चुनें।"
+
+msgid "Non bootable"
+msgstr "नॉन-बूटेबल"
+
+msgid "FreeDOS"
+msgstr "FreeDOS"
+
+msgid "Disk or ISO image (Please select)"
+msgstr "डिस्क या ISO इमेज (चुनें)"
+
+msgid "Direct disk image (DD)"
+msgstr "डायरेक्ट डिस्क इमेज (DD)"
+
+msgid "Scanning boot image…"
+msgstr "बूट इमेज स्कैन हो रही है…"
+
+msgid "Scanning image…"
+msgstr "इमेज स्कैन हो रही है…"
+
+msgid "Select a boot image"
+msgstr "बूट इमेज चुनें"
+
+msgid "Boot images (*.iso, *.img, *.dd, *.vhd, *.vhdx, *.qcow2, *.gz, *.xz, *.zst, *.zip)"
+msgstr "बूट इमेज (*.iso, *.img, *.dd, *.vhd, *.vhdx, *.qcow2, *.gz, *.xz, *.zst, *.zip)"
+
+msgid "Stopped"
+msgstr "रोका गया"
+
+msgid "Windows To Go Edition"
+msgstr "Windows To Go संस्करण"
+
+msgid "Select Windows edition to install:"
+msgstr "इंस्टॉल करने के लिए Windows संस्करण चुनें:"
+
+msgid "Windows User Experience"
+msgstr "Windows उपयोगकर्ता अनुभव"
+
+msgid "Customize Windows installation:"
+msgstr "Windows इंस्टॉलेशन कस्टमाइज़ करें:"
+
+msgid "Remove requirement for 4GB+ RAM, Secure Boot and TPM 2.0"
+msgstr "4GB+ RAM, Secure Boot और TPM 2.0 की आवश्यकता हटाएँ"
+
+msgid "Remove requirement for an online Microsoft account"
+msgstr "ऑनलाइन Microsoft खाते की आवश्यकता हटाएँ"
+
+msgid "Create a local account with username:"
+msgstr "इस उपयोगकर्ता नाम के साथ लोकल खाता बनाएँ:"
+
+msgid "Disable data collection (Skip privacy questions)"
+msgstr "डेटा संग्रह बंद करें (गोपनीयता प्रश्न छोड़ें)"
+
+msgid "Disable BitLocker automatic device encryption"
+msgstr "BitLocker स्वचालित एन्क्रिप्शन अक्षम करें"
+
+msgid "WARNING: ALL DATA ON DEVICE '{}' WILL BE DESTROYED."
+msgstr "चेतावनी: डिवाइस '{}' पर मौजूद सभी डेटा नष्ट हो जाएगा।"
+
+msgid "Erase and write"
+msgstr "मिटाएँ और लिखें"
+
+msgid "CANCEL"
+msgstr "रद्द करें"
+
+msgid "Preparing installer"
+msgstr "इंस्टॉलर तैयार हो रहा है"
+
+msgid "Checking source SHA-256"
+msgstr "स्रोत SHA-256 की जाँच हो रही है"
+
+msgid "Opening the selected drive"
+msgstr "चयनित ड्राइव खोली जा रही है"
+
+msgid "Opening NTFS OS partition on target drive"
+msgstr "लक्ष्य ड्राइव पर NTFS OS पार्टीशन खोला जा रहा है"
+
+msgid "Written"
+msgstr "लिखा गया"
+
+msgid "Verified"
+msgstr "सत्यापित"
+
+msgid "Cancel active write?"
+msgstr "सक्रिय लेखन रद्द करें?"
+
+msgid "Cancelling while writing will leave incomplete media on the USB drive."
+msgstr "लिखते समय रद्द करने से USB ड्राइव अधूरी रह जाएगी।"
+
+msgid "Continue writing"
+msgstr "लिखना जारी रखें"
+
+msgid "Cancel write"
+msgstr "लेखन रद्द करें"
+
+msgid "Cancelling - Please wait…"
+msgstr "रद्द हो रहा है - कृपया प्रतीक्षा करें…"

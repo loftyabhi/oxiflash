@@ -1,0 +1,63 @@
+# Maintainer: OxiFlash Contributors <loftyabhi@users.noreply.github.com>
+pkgname=oxiflash
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Fast, verified bootable Windows and Linux USB creator inspired by Rufus"
+arch=('x86_64' 'aarch64')
+url="https://github.com/loftyabhi/oxiflash"
+license=('GPL-3.0-or-later')
+depends=(
+  'python'
+  'python-gobject'
+  'gtk3'
+  'udisks2'
+  'util-linux'
+  'dosfstools'
+  'mtools'
+  'syslinux'
+  'grub'
+  'e2fsprogs'
+  '7zip'
+  'wimlib'
+  'ntfs-3g'
+  'zstd'
+  'unzip'
+  'xz'
+  'gzip'
+  'qemu-img'
+)
+makedepends=('rust' 'cargo' 'gettext')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  cargo build --release --manifest-path rust/oxiflash-core/Cargo.toml
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  install -Dm755 packaging/oxiflash "$pkgdir/usr/bin/oxiflash"
+  install -Dm755 rust/oxiflash-core/target/release/oxiflash-core "$pkgdir/usr/lib/oxiflash/oxiflash-core"
+  for mod in oxiflash/*.py; do
+    install -Dm644 "$mod" "$pkgdir/usr/lib/oxiflash/oxiflash/$(basename -- "$mod")"
+  done
+  cat <<'PY' > "$pkgdir/usr/lib/oxiflash/launch.py"
+import sys
+sys.path.insert(0, "/usr/lib/oxiflash")
+from oxiflash.__main__ import main
+sys.exit(main())
+PY
+  install -Dm644 assets/uefi-ntfs.img "$pkgdir/usr/share/oxiflash/uefi-ntfs.img"
+  for fd_file in assets/freedos/*; do
+    [ -f "$fd_file" ] && install -Dm644 "$fd_file" "$pkgdir/usr/share/oxiflash/freedos/$(basename -- "$fd_file")"
+  done
+  install -Dm644 assets/oxiflash.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/oxiflash.png"
+  install -Dm644 packaging/oxiflash.desktop "$pkgdir/usr/share/applications/oxiflash.desktop"
+  install -Dm644 packaging/io.github.loftyabhi.OxiFlash.metainfo.xml "$pkgdir/usr/share/metainfo/io.github.loftyabhi.OxiFlash.metainfo.xml"
+  for mo in locale/*/LC_MESSAGES/oxiflash.mo; do
+    [ -f "$mo" ] || continue
+    lang=$(basename -- "$(dirname -- "$(dirname -- "$mo")")")
+    install -Dm644 "$mo" "$pkgdir/usr/share/locale/$lang/LC_MESSAGES/oxiflash.mo"
+  done
+}

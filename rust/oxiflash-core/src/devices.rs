@@ -210,10 +210,10 @@ pub fn verify_opened_block_fd(fd: RawFd, device: &Device) -> io::Result<()> {
             "USB identity changed. Select and confirm the device again.",
         ));
     }
-    if sector != 512 {
+    if !matches!(sector, 512 | 4096) || sector != device.sector_size {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "This writer currently supports 512-byte logical sectors.",
+            format!("Unsupported or mismatched logical sector size ({sector} bytes)."),
         ));
     }
     Ok(())
