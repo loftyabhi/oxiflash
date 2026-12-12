@@ -106,9 +106,11 @@ fi
 
 cat <<'SH' > "$appdir/AppRun"
 #!/usr/bin/env sh
-set -eu
+set -e
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 export APPDIR="$HERE"
+: "${XDG_DATA_DIRS:=/usr/local/share:/usr/share}"
+export XDG_DATA_DIRS
 if [ -d "$HERE/apprun-hooks" ]; then
     for hook in "$HERE/apprun-hooks/"*.sh; do
         [ -r "$hook" ] && . "$hook"

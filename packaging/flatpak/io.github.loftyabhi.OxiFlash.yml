@@ -38,7 +38,9 @@ modules:
       - ./autogen.sh
       - ./configure --prefix=/app --bindir=/app/bin --sbindir=/app/sbin --libdir=/app/lib --includedir=/app/include --disable-ldconfig
       - make -j${FLATPAK_BUILDER_N_JOBS}
-      - make install rootlibdir=/app/lib rootsbindir=/app/sbin rootbindir=/app/bin
+      - make -C include install
+      - make -C libntfs-3g install rootlibdir=/app/lib
+      - make -C ntfsprogs install rootsbindir=/app/sbin rootbindir=/app/bin
     sources:
       - type: archive
         url: https://github.com/tuxera/ntfs-3g/archive/refs/tags/2022.10.3.tar.gz
