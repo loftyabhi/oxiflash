@@ -106,7 +106,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             libwim-dev wimtools ntfs-3g p7zip-full dosfstools mtools e2fsprogs zstd unzip xz-utils \
-            python3 python3-gi gir1.2-gtk-3.0 libgtk-3-0 librsvg2-common patchelf file \
+            python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 libgtk-3-0 librsvg2-common patchelf file \
             desktop-file-utils appstream
 
       - name: Download linuxdeploy, gtk plugin, and appimagetool

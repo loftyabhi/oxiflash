@@ -38,7 +38,7 @@ modules:
       - ./autogen.sh
       - ./configure --prefix=/app --bindir=/app/bin --sbindir=/app/sbin --libdir=/app/lib --includedir=/app/include --disable-ldconfig
       - make -j${FLATPAK_BUILDER_N_JOBS}
-      - make install rootsbindir=/app/sbin rootbindir=/app/bin
+      - make install rootlibdir=/app/lib rootsbindir=/app/sbin rootbindir=/app/bin
     sources:
       - type: archive
         url: https://github.com/tuxera/ntfs-3g/archive/refs/tags/2022.10.3.tar.gz
@@ -56,7 +56,7 @@ modules:
   - name: e2fsprogs
     buildsystem: simple
     build-commands:
-      - ./configure --prefix=/app --sbindir=/app/sbin --bindir=/app/bin --libdir=/app/lib --with-root-prefix=/app --disable-uuidd --disable-fsck --disable-defrag --disable-e2initrd-helper
+      - ./configure --prefix=/app --sbindir=/app/sbin --bindir=/app/bin --libdir=/app/lib --with-root-prefix=/app --with-udev-rules-dir=no --with-systemd-unit-dir=no --with-crond-dir=no --disable-uuidd --disable-fsck --disable-defrag --disable-e2initrd-helper
       - make -j${FLATPAK_BUILDER_N_JOBS}
       - make install root_sbindir=/app/sbin root_bindir=/app/bin root_libdir=/app/lib
     sources:

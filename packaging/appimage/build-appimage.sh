@@ -87,9 +87,11 @@ if [ "${BUNDLE_RUNTIME:-0}" = "1" ]; then
             -e "$appdir/usr/bin/python3"
             --deploy-deps-only="$appdir/usr/lib/python${py_ver}/lib-dynload"
             --deploy-deps-only="$appdir/usr/lib/python3/dist-packages/gi"
-            --deploy-deps-only="$appdir/usr/lib/python3/dist-packages/cairo"
             "${extra_bins[@]}"
         )
+        if [ -d "$appdir/usr/lib/python3/dist-packages/cairo" ]; then
+            deploy_args+=(--deploy-deps-only="$appdir/usr/lib/python3/dist-packages/cairo")
+        fi
         if [ -n "${LINUXDEPLOY_GTK_PLUGIN:-}" ] && [ -x "${LINUXDEPLOY_GTK_PLUGIN}" ]; then
             export DEPLOY_GTK_VERSION=3
             export PATH="$(dirname -- "${LINUXDEPLOY_GTK_PLUGIN}"):$PATH"
