@@ -1,6 +1,6 @@
 pkgbase = oxiflash
 	pkgdesc = Fast, verified bootable Windows and Linux USB creator inspired by Rufus
-	pkgver = 0.4.0
+	pkgver = 0.4.1
 	pkgrel = 1
 	url = https://github.com/loftyabhi/oxiflash
 	arch = x86_64
@@ -27,7 +27,7 @@ pkgbase = oxiflash
 	depends = xz
 	depends = gzip
 	depends = qemu-img
-	source = oxiflash-0.4.0.tar.gz::https://github.com/loftyabhi/oxiflash/archive/refs/tags/v0.4.0.tar.gz
+	source = oxiflash-0.4.1.tar.gz::https://github.com/loftyabhi/oxiflash/archive/refs/tags/v0.4.1.tar.gz
 	sha256sums = SKIP
 
 pkgname = oxiflash

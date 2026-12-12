@@ -1,6 +1,6 @@
 # Maintainer: OxiFlash Contributors <loftyabhi@users.noreply.github.com>
 pkgname=oxiflash
-pkgver=0.4.0
+pkgver=0.4.1
 pkgrel=1
 pkgdesc="Fast, verified bootable Windows and Linux USB creator inspired by Rufus"
 arch=('x86_64' 'aarch64')
@@ -43,8 +43,8 @@ package() {
     install -Dm644 "$mod" "$pkgdir/usr/lib/oxiflash/oxiflash/$(basename -- "$mod")"
   done
   cat <<'PY' > "$pkgdir/usr/lib/oxiflash/launch.py"
-import sys
-sys.path.insert(0, "/usr/lib/oxiflash")
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
 from oxiflash.__main__ import main
 sys.exit(main())
 PY

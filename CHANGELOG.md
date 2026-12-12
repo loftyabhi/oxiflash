@@ -2,6 +2,12 @@
 
 All notable changes to OxiFlash are documented in this file.
 
+## [0.4.1] - 2026-12-12
+
+### Highlights
+- **Multi-Format Release Packages & Relocatable Prefix Support (`oxiflash/paths.py`, `packaging/`):** Added prefix-relative asset/locale/binary discovery (`APPDIR`, Flatpak `/app`, `/usr`) and shipped prebuilt `amd64 .deb`, `arm64 .deb`, `x86_64 .rpm`, and `x86_64 .AppImage` release artifacts alongside `packaging/aur/` and `packaging/flatpak/`.
+- **AppStream & Desktop Validation:** Added `<developer>`, `<screenshots>`, `<releases>`, and OARS `<content_rating>` metadata so `desktop-file-validate` and `appstreamcli validate --no-net --pedantic` pass cleanly.
+
 ## [0.4.0] - 2026-12-12
 
 ### Highlights

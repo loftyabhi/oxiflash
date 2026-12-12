@@ -1,5 +1,6 @@
 #!/bin/sh
-# Formatter and partitioning tools live in sbin on Debian/Linux Mint.
-PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# Formatter and partitioning tools live in sbin on Debian/Linux Mint/Fedora.
+HERE=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+PATH="/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
 export PATH
-exec /usr/bin/python3 -EsB /usr/lib/oxiflash/launch.py "$@"
+exec /usr/bin/python3 -EsB "$HERE/lib/oxiflash/launch.py" "$@"

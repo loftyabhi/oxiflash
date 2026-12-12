@@ -1,6 +1,6 @@
 app-id: io.github.loftyabhi.OxiFlash
 runtime: org.gnome.Platform
-runtime-version: '46'
+runtime-version: '48'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
@@ -9,6 +9,7 @@ finish-args:
   - --share=ipc
   - --socket=fallback-x11
   - --socket=wayland
+  - --device=all
   - --talk-name=org.freedesktop.UDisks2
   - --filesystem=home:ro
   - --filesystem=/media:ro
@@ -22,9 +23,20 @@ modules:
       - install -Dm755 rust/oxiflash-core/target/release/oxiflash-core /app/lib/oxiflash/oxiflash-core
       - install -d /app/lib/oxiflash/oxiflash
       - cp oxiflash/*.py /app/lib/oxiflash/oxiflash/
+      - printf 'import os, sys\nsys.path.insert(0, os.path.dirname(__file__))\nfrom oxiflash.__main__ import main\nsys.exit(main())\n' > /app/lib/oxiflash/launch.py
       - install -Dm755 packaging/oxiflash /app/bin/oxiflash
       - install -Dm644 assets/uefi-ntfs.img /app/share/oxiflash/uefi-ntfs.img
+      - install -d /app/share/oxiflash/freedos
+      - cp assets/freedos/* /app/share/oxiflash/freedos/
+      - |
+        for mo in locale/*/LC_MESSAGES/oxiflash.mo; do
+          [ -f "$mo" ] || continue
+          lang=$(basename -- "$(dirname -- "$(dirname -- "$mo")")")
+          install -Dm644 "$mo" "/app/share/locale/$lang/LC_MESSAGES/oxiflash.mo"
+        done
       - install -Dm644 assets/oxiflash.png /app/share/icons/hicolor/512x512/apps/io.github.loftyabhi.OxiFlash.png
+      - install -Dm644 packaging/oxiflash.desktop /app/share/applications/io.github.loftyabhi.OxiFlash.desktop
+      - sed -i 's/^Icon=oxiflash$/Icon=io.github.loftyabhi.OxiFlash/' /app/share/applications/io.github.loftyabhi.OxiFlash.desktop
       - install -Dm644 packaging/io.github.loftyabhi.OxiFlash.metainfo.xml /app/share/metainfo/io.github.loftyabhi.OxiFlash.metainfo.xml
     sources:
       - type: dir

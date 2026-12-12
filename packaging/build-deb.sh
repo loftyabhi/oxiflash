@@ -8,14 +8,22 @@ trap 'rm -rf -- "$stage"' EXIT
 
 mkdir -p "$stage/DEBIAN"
 arch=${DEB_ARCH:-$(dpkg --print-architecture)}
-sed "s/^Architecture:.*/Architecture: $arch/" "$repo/packaging/control" > "$stage/DEBIAN/control"
+if [ "$arch" = "amd64" ] || [ "$arch" = "i386" ]; then
+    sed "s/^Architecture:.*/Architecture: $arch/" "$repo/packaging/control" > "$stage/DEBIAN/control"
+else
+    # Legacy x86 BIOS tools (syslinux, grub-pc-bin) are not published for non-x86 apt architectures.
+    sed -e "s/^Architecture:.*/Architecture: $arch/" \
+        -e 's/ syslinux, grub-pc-bin,//g' \
+        "$repo/packaging/control" > "$stage/DEBIAN/control"
+    printf 'Recommends: syslinux, grub-pc-bin\n' >> "$stage/DEBIAN/control"
+fi
 install -Dm755 "$repo/packaging/oxiflash" "$stage/usr/bin/oxiflash"
 for mod in "$repo/oxiflash/"*.py; do
     install -Dm644 "$mod" "$stage/usr/lib/oxiflash/oxiflash/$(basename -- "$mod")"
 done
 cat <<'PY' > "$stage/usr/lib/oxiflash/launch.py"
-import sys
-sys.path.insert(0, "/usr/lib/oxiflash")
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
 from oxiflash.__main__ import main
 sys.exit(main())
 PY

@@ -17,31 +17,21 @@ import tempfile
 import zipfile
 
 from oxiflash.nbd_stream import VIRTUAL_DISK_FORMATS, probe_virtual_disk
+from oxiflash.paths import find_app_dir, find_app_file
 
 UEFI_NTFS_SHA256 = "72683fa1250eeea772d3399277b434d4e55ba8dd0dc926e52d817e701fc2eb9e"
 
 
 def find_uefi_ntfs_image():
     """Locate the bundled UEFI:NTFS FAT partition helper image if present."""
-    candidates = (
-        Path("/usr/share/oxiflash/uefi-ntfs.img"),
-        Path(__file__).resolve().parent.parent / "assets" / "uefi-ntfs.img",
-    )
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate
-    return None
+    return find_app_file("uefi-ntfs.img")
 
 
 def find_freedos_dir():
     """Locate bundled FreeDOS 1.4 system files (KERNEL.SYS + COMMAND.COM) if present."""
-    candidates = (
-        Path("/usr/share/oxiflash/freedos"),
-        Path(__file__).resolve().parent.parent / "assets" / "freedos",
-    )
-    for candidate in candidates:
-        if (candidate / "KERNEL.SYS").is_file() and (candidate / "COMMAND.COM").is_file():
-            return candidate
+    candidate = find_app_dir("freedos")
+    if candidate and (candidate / "KERNEL.SYS").is_file() and (candidate / "COMMAND.COM").is_file():
+        return candidate
     return None
 
 

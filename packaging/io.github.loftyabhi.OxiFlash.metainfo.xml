@@ -5,6 +5,9 @@
   <project_license>GPL-3.0-or-later</project_license>
   <name>OxiFlash</name>
   <summary>Fast, verified bootable Windows and Linux USB creator for Linux</summary>
+  <developer id="io.github.loftyabhi">
+    <name>OxiFlash Contributors</name>
+  </developer>
   <description>
     <p>
       OxiFlash is an independent Rufus-inspired Linux application built on a
@@ -20,6 +23,31 @@
   <launchable type="desktop-id">oxiflash.desktop</launchable>
   <url type="homepage">https://github.com/loftyabhi/oxiflash</url>
   <url type="bugtracker">https://github.com/loftyabhi/oxiflash/issues</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>OxiFlash main window ready to write and verify a UEFI USB image</caption>
+      <image>https://raw.githubusercontent.com/loftyabhi/oxiflash/main/docs/evidence/mint-22.3-ready.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>OxiFlash after completing a full SHA-256 verified write</caption>
+      <image>https://raw.githubusercontent.com/loftyabhi/oxiflash/main/docs/evidence/mint-22.3-verified.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.4.1" date="2026-12-12">
+      <description>
+        <p>Added relocatable AppImage/Flatpak/RPM prefix discovery, Fedora/RHEL RPM spec and builder, ARM64 Debian dependency adjustments, AppStream metadata validation fixes, and automated multi-format CI builds.</p>
+      </description>
+    </release>
+    <release version="0.4.0" date="2026-12-12">
+      <description>
+        <p>Added UEFI Windows To Go (ESP + MSR + NTFS + pure-Rust BCD), FreeDOS 1.4, Non-bootable formatting, native 4Kn support, dynamic VHDX/QCOW2 NBD streaming, CLI write mode, and full es/fr/de/hi localization.</p>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-12-10"/>
+    <release version="0.2.0" date="2026-12-09"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
   <provides>
     <binary>oxiflash</binary>
   </provides>

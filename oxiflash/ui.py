@@ -16,6 +16,7 @@ from oxiflash.checksums import checked_source, compute_checksums, load_sha256, n
 from oxiflash.devices import cluster_sizes, current_target, format_cluster_label, scan
 from oxiflash.i18n import SUPPORTED_LANGUAGES, _, load_saved_language, save_language, set_language
 from oxiflash.images import find_freedos_dir, freedos_image, inspect_image, nonbootable_image, sanitize_label
+from oxiflash.paths import find_icon_file, find_license_file
 from oxiflash.rust_backend import (
     apply_rust_wtg_partition,
     inspect_wim_editions,
@@ -28,13 +29,9 @@ from oxiflash.wue import WindowsOptions, sanitize_username
 
 
 def _load_license_text():
-    for candidate in (
-        Path("/usr/share/doc/oxiflash/copyright"),
-        Path("/usr/share/common-licenses/GPL-3"),
-        Path(__file__).resolve().parent.parent / "LICENSE",
-    ):
-        if candidate.is_file():
-            return candidate.read_text(encoding="utf-8", errors="replace")
+    candidate = find_license_file()
+    if candidate is not None:
+        return candidate.read_text(encoding="utf-8", errors="replace")
     return "GNU General Public License version 3 (GPL-3.0-or-later)"
 
 
@@ -52,14 +49,9 @@ def show_window(include_fixed=False, initial_image=None, default_verify="full"):
     if GLib.get_application_name() != _(__app_name__):
         GLib.set_application_name(_(__app_name__))
     Gtk.Window.set_default_icon_name("drive-removable-media")
-    for icon_path in (
-        Path("/usr/share/icons/hicolor/512x512/apps/oxiflash.png"),
-        Path("/usr/share/pixmaps/oxiflash.png"),
-        Path(__file__).resolve().parent.parent / "assets" / "oxiflash.png",
-    ):
-        if icon_path.is_file():
-            Gtk.Window.set_default_icon_from_file(str(icon_path))
-            break
+    icon_path = find_icon_file()
+    if icon_path is not None:
+        Gtk.Window.set_default_icon_from_file(str(icon_path))
 
     window = Gtk.Window(title=f"{__app_name__} {__version__}")
     window.set_default_size(460, -1)

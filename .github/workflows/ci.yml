@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: ["main"]
+    tags: ["v*"]
   pull_request:
     branches: ["main"]
 
@@ -20,7 +21,8 @@ jobs:
           sudo apt-get install -y \
             rustc cargo rust-clippy rustfmt \
             libwim-dev wimtools ntfs-3g 7zip dosfstools mtools syslinux grub-pc-bin e2fsprogs zstd unzip genisoimage fdisk util-linux gettext qemu-utils \
-            python3 python3-gi gir1.2-gtk-3.0 gir1.2-udisks-2.0 udisks2 xvfb
+            python3 python3-gi gir1.2-gtk-3.0 gir1.2-udisks-2.0 udisks2 xvfb \
+            rpm desktop-file-utils appstream
 
       - name: Build release Rust core
         run: /usr/bin/cargo build --release --manifest-path rust/oxiflash-core/Cargo.toml
@@ -34,19 +36,34 @@ jobs:
       - name: Run Python unit & UI smoke tests (headless Xvfb)
         run: PATH=/usr/sbin:/usr/bin:/sbin:/bin xvfb-run -a /usr/bin/python3 -B -m unittest discover -s tests -v
 
-      - name: Build Debian package and verify packaging recipes
+      - name: Download appimagetool
+        run: |
+          curl -fL -o "$RUNNER_TEMP/appimagetool-x86_64.AppImage" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool-x86_64.AppImage"
+
+      - name: Build .deb, .rpm, and .AppImage packages and validate metadata
         run: |
           PATH=/usr/sbin:/usr/bin:/sbin:/bin sh packaging/build-deb.sh
+          PATH=/usr/sbin:/usr/bin:/sbin:/bin bash packaging/rpm/build-rpm.sh
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool-x86_64.AppImage" APPIMAGE_EXTRACT_AND_RUN=1 \
+            PATH=/usr/sbin:/usr/bin:/sbin:/bin bash packaging/appimage/build-appimage.sh
+          (cd dist && rm -f SHA256SUMS.txt && sha256sum *.deb *.rpm *.AppImage > SHA256SUMS.txt)
           sh -n packaging/build-deb.sh
+          bash -n packaging/rpm/build-rpm.sh
           bash -n packaging/appimage/build-appimage.sh
-          /usr/bin/python3 -c 'import xml.etree.ElementTree as ET; ET.parse("packaging/io.github.loftyabhi.OxiFlash.metainfo.xml")'
+          desktop-file-validate packaging/oxiflash.desktop
+          appstreamcli validate --no-net packaging/io.github.loftyabhi.OxiFlash.metainfo.xml
           dpkg-deb -c dist/oxiflash_*_amd64.deb | grep oxiflash-core
+          rpm -qp --info dist/oxiflash-*.rpm
+          rpm -qlp dist/oxiflash-*.rpm | grep oxiflash-core
+          APPIMAGE_EXTRACT_AND_RUN=1 ./dist/OxiFlash-x86_64.AppImage --version
           cat dist/SHA256SUMS.txt
 
-      - name: Upload .deb package & checksums artifact
+      - name: Upload x86_64 release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: oxiflash-amd64-deb
+          name: oxiflash-linux-x86_64
           path: dist/
 
   install-package:
@@ -55,10 +72,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: oxiflash-amd64-deb
+          name: oxiflash-linux-x86_64
           path: release
 
-      - name: Install the verified package on a fresh runner
+      - name: Verify checksums and install .deb on a fresh runner
         working-directory: release
         run: |
           sha256sum --check --strict SHA256SUMS.txt
@@ -66,11 +83,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ./oxiflash_*_amd64.deb xvfb xauth dbus-x11 x11-utils libgtk-3-bin
 
-      - name: Check installed commands and launch the desktop entry
+      - name: Check installed commands, AppImage, and launch desktop entry
         run: |
-          cd "$RUNNER_TEMP"
           test "$(/usr/bin/oxiflash --version)" = "OxiFlash $(dpkg-query -W -f='${Version}' oxiflash)"
+          APPIMAGE_EXTRACT_AND_RUN=1 ./release/OxiFlash-x86_64.AppImage --version
           /usr/lib/oxiflash/oxiflash-core --bench-sha256 1
+          cd "$RUNNER_TEMP"
           xvfb-run -a dbus-run-session -- bash -eu <<'CHECK'
           gtk-launch oxiflash
           for attempt in {1..50}; do
@@ -83,3 +101,70 @@ jobs:
           xwininfo -root -tree
           exit 1
           CHECK
+
+  build-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install ARM64 build and runtime packages
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*
+          sudo apt-get update
+          sudo apt-get install -y \
+            rustc cargo \
+            libwim-dev wimtools ntfs-3g 7zip dosfstools mtools e2fsprogs zstd unzip genisoimage fdisk util-linux gettext qemu-utils \
+            python3 python3-gi gir1.2-gtk-3.0 gir1.2-udisks-2.0 udisks2
+
+      - name: Build and test Rust core on ARM64
+        run: |
+          /usr/bin/cargo test --manifest-path rust/oxiflash-core/Cargo.toml
+          PATH=/usr/sbin:/usr/bin:/sbin:/bin sh packaging/build-deb.sh
+          dpkg-deb -I dist/oxiflash_*_arm64.deb
+          dpkg-deb -c dist/oxiflash_*_arm64.deb | grep oxiflash-core
+
+      - name: Verify arm64 .deb installation
+        run: |
+          sudo apt-get install -y ./dist/oxiflash_*_arm64.deb
+          test "$(/usr/bin/oxiflash --version)" = "OxiFlash $(dpkg-query -W -f='${Version}' oxiflash)"
+          /usr/lib/oxiflash/oxiflash-core --bench-sha256 1
+
+      - name: Upload ARM64 .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oxiflash-arm64-deb
+          path: dist/*.deb
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-and-test, install-package, build-arm64]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: oxiflash-linux-x86_64
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: oxiflash-arm64-deb
+          path: dist
+
+      - name: Generate unified SHA256SUMS and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          rm -f SHA256SUMS.txt
+          sha256sum *.deb *.rpm *.AppImage > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" *.deb *.rpm *.AppImage SHA256SUMS.txt --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" *.deb *.rpm *.AppImage SHA256SUMS.txt \
+              --title "OxiFlash ${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi

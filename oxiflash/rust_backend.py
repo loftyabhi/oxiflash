@@ -13,10 +13,9 @@ from threading import Event, Thread
 
 from oxiflash.images import find_freedos_dir, find_uefi_ntfs_image
 from oxiflash.nbd_stream import NbdPipeStreamer
+from oxiflash.paths import find_core_binary
 from oxiflash.writer import Cancelled, WriteResult, checkpoint
 from oxiflash.wue import build_unattend_xml
-
-_PACKAGED_BIN = Path("/usr/lib/oxiflash/oxiflash-core")
 
 
 @dataclass(frozen=True)
@@ -34,19 +33,7 @@ class BadBlockResult:
 
 def find_rust_binary():
     """Return the compiled oxiflash-core CLI path if available, otherwise None."""
-    override = os.environ.get("OXIFLASH_RUST_BIN")
-    if override:
-        p = Path(override)
-        return p if p.is_file() and os.access(p, os.X_OK) else None
-    repo_root = Path(__file__).resolve().parent.parent
-    candidates = (
-        repo_root / "rust" / "oxiflash-core" / "target" / "release" / "oxiflash-core",
-        _PACKAGED_BIN,
-    )
-    for candidate in candidates:
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return candidate
-    return None
+    return find_core_binary()
 
 
 def inspect_wim_editions(source_path):

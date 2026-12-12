@@ -61,16 +61,15 @@ On the HP test stick, the Mint write averaged 6.71 MB/s and the sustained direct
 
 The v0.2.0 release package was installed and launched from its desktop entry in a fresh **Linux Mint 22.3 Cinnamon live VM (amd64)**. The installed app completed a fully verified write to a virtual USB. Ubuntu 24.04 is a build and CI target. A fresh Ubuntu desktop installation test is still open. [Installation evidence](docs/BENCHMARKS.md#published-package-on-a-clean-mint-desktop)
 
-1. Download `oxiflash_0.4.0_amd64.deb` (or the latest release) and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/loftyabhi/oxiflash/releases), or build locally with `sh packaging/build-deb.sh` (outputs to `dist/`). Arch/AppImage/Flatpak recipes are also provided under `packaging/`.
-2. Verify the download checksum:
+1. Download `oxiflash_0.4.1_amd64.deb`, `oxiflash_0.4.1_arm64.deb`, `oxiflash-0.4.1-1.x86_64.rpm`, or `OxiFlash-x86_64.AppImage` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/loftyabhi/oxiflash/releases), or build locally with `sh packaging/build-deb.sh` (outputs to `dist/`). Arch (`packaging/aur/`) and Flatpak (`packaging/flatpak/`) recipes are also included.
+2. Verify the download checksum (matching your downloaded files):
    ```sh
-   sha256sum --check --strict SHA256SUMS.txt
+   sha256sum --check --ignore-missing SHA256SUMS.txt
    ```
-3. Install the package as your normal user:
-   ```sh
-   sudo apt install ./oxiflash_0.4.0_amd64.deb
-   ```
-   *(If you built locally, run `sudo apt install ./dist/oxiflash_0.4.0_amd64.deb`.)*
+3. Install or run as your normal user:
+   - **Debian / Ubuntu / Linux Mint (`.deb`):** `sudo apt install ./oxiflash_0.4.1_amd64.deb` (or `_arm64.deb`, or `./dist/oxiflash_0.4.1_amd64.deb` if built locally)
+   - **Fedora / RHEL / openSUSE (`.rpm`):** `sudo dnf install ./oxiflash-0.4.1-1.x86_64.rpm`
+   - **Any Linux distro (`AppImage`):** `chmod +x ./OxiFlash-x86_64.AppImage && ./OxiFlash-x86_64.AppImage`
 4. Open **OxiFlash** from your applications menu (or run `oxiflash`, or `oxiflash write --image <ISO> --device /dev/sdX --yes` headless in the CLI), insert your USB drive, pick your ISO/IMG (`SELECT`) or choose `FreeDOS` / `Non bootable`, review the target device model/path/serial in the confirmation prompt, click **Erase and write**, and wait for **Verified**.
 
 ### Checking the source image (development build)

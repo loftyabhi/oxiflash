@@ -9,6 +9,8 @@ import json
 import os
 from pathlib import Path
 
+from oxiflash.paths import find_locale_dir
+
 DOMAIN = "oxiflash"
 SUPPORTED_LANGUAGES = (
     ("system", "System Default"),
@@ -18,17 +20,12 @@ SUPPORTED_LANGUAGES = (
     ("de", "Deutsch"),
     ("hi", "हिन्दी"),
 )
-_REPO_LOCALE_DIR = Path(__file__).resolve().parent.parent / "locale"
-_SYS_LOCALE_DIR = Path("/usr/share/locale")
 _SETTINGS_PATH = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "oxiflash" / "settings.json"
 
 
 def _locale_dir():
-    if _REPO_LOCALE_DIR.is_dir():
-        return str(_REPO_LOCALE_DIR)
-    if _SYS_LOCALE_DIR.is_dir():
-        return str(_SYS_LOCALE_DIR)
-    return None
+    found = find_locale_dir()
+    return str(found) if found is not None else None
 
 
 def load_saved_language():
