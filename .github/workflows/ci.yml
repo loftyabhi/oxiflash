@@ -15,6 +15,7 @@ jobs:
 
       - name: Install system packages and Rust toolchain
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*
           sudo apt-get update
           sudo apt-get install -y \
             rustc cargo rust-clippy rustfmt \
@@ -61,6 +62,7 @@ jobs:
         working-directory: release
         run: |
           sha256sum --check --strict SHA256SUMS.txt
+          sudo rm -f /etc/apt/sources.list.d/microsoft*
           sudo apt-get update
           sudo apt-get install -y ./oxiflash_*_amd64.deb xvfb xauth dbus-x11 x11-utils libgtk-3-bin
 
