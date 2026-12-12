@@ -72,7 +72,9 @@ done
 
 %files
 %license /usr/share/doc/oxiflash/LICENSE
-%doc /usr/share/doc/oxiflash/README.md /usr/share/doc/oxiflash/CHANGELOG.md /usr/share/doc/oxiflash/copyright
+%doc /usr/share/doc/oxiflash/README.md
+%doc /usr/share/doc/oxiflash/CHANGELOG.md
+%doc /usr/share/doc/oxiflash/copyright
 /usr/bin/oxiflash
 /usr/lib/oxiflash/
 /usr/share/oxiflash/

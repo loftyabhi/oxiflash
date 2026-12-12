@@ -793,61 +793,63 @@ fn test_write_iso_to_mbr_syslinux_and_mbr_ntfs() {
         .unwrap();
     assert!(gen.status.success(), "{}", String::from_utf8_lossy(&gen.stderr));
 
-    // 1. MBR + FAT32 + Syslinux
+    // 1. MBR + FAT32 + Syslinux (x86 syslinux host tool only available on x86 Linux)
     let disk_bytes = 64 * MIB;
-    let fat_target_path = work.join("mbr_fat32.img");
-    let fat_target = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&fat_target_path)
-        .unwrap();
-    fat_target.set_len(disk_bytes).unwrap();
-
     let cfg = WriteConfig {
         verify_mode: VerifyMode::Full,
         volume_label: "MBR_FAT32".into(),
         ..Default::default()
     };
-    let spec_fat = IsoWriteSpec {
-        scheme: PartitionScheme::Mbr,
-        filesystem: TargetFilesystem::Fat32,
-        uefi_ntfs_path: None,
-        wue: None,
-        persistence_mib: 0,
-    };
-    write_iso_to_target(
-        fat_target.as_raw_fd(),
-        &iso_path,
-        disk_bytes,
-        &spec_fat,
-        &cfg,
-        || {},
-        |_, _| {},
-    )
-    .expect("MBR FAT32 Syslinux");
+    if which_exists("syslinux") {
+        let fat_target_path = work.join("mbr_fat32.img");
+        let fat_target = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&fat_target_path)
+            .unwrap();
+        fat_target.set_len(disk_bytes).unwrap();
 
-    let mut mbr = [0u8; 512];
-    let mut f_chk = File::open(&fat_target_path).unwrap();
-    f_chk.read_exact(&mut mbr).unwrap();
-    assert_eq!(mbr[446], 0x80, "MBR partition 1 must be active");
-    assert_eq!(mbr[450], 0x0C, "MBR partition 1 type 0x0C FAT32 LBA");
-    assert_eq!(&mbr[510..512], &[0x55, 0xAA]);
+        let spec_fat = IsoWriteSpec {
+            scheme: PartitionScheme::Mbr,
+            filesystem: TargetFilesystem::Fat32,
+            uefi_ntfs_path: None,
+            wue: None,
+            persistence_mib: 0,
+        };
+        write_iso_to_target(
+            fat_target.as_raw_fd(),
+            &iso_path,
+            disk_bytes,
+            &spec_fat,
+            &cfg,
+            || {},
+            |_, _| {},
+        )
+        .expect("MBR FAT32 Syslinux");
 
-    let part_spec = format!("{}@@{}", fat_target_path.display(), MIB);
-    let mtype_sys = Command::new("mtype")
-        .args(["-i", &part_spec, "::/isolinux/syslinux.cfg"])
-        .output()
-        .unwrap();
-    assert!(mtype_sys.status.success());
-    assert_eq!(mtype_sys.stdout, b"DEFAULT linux\nLABEL linux\n");
-    let mdir_sys = Command::new("mdir")
-        .args(["-a", "-i", &part_spec, "::/isolinux"])
-        .output()
-        .unwrap();
-    let mdir_txt = String::from_utf8_lossy(&mdir_sys.stdout).to_ascii_lowercase();
-    assert!(mdir_txt.contains("ldlinux"), "ldlinux.sys/.c32 must be installed: {mdir_txt}");
+        let mut mbr = [0u8; 512];
+        let mut f_chk = File::open(&fat_target_path).unwrap();
+        f_chk.read_exact(&mut mbr).unwrap();
+        assert_eq!(mbr[446], 0x80, "MBR partition 1 must be active");
+        assert_eq!(mbr[450], 0x0C, "MBR partition 1 type 0x0C FAT32 LBA");
+        assert_eq!(&mbr[510..512], &[0x55, 0xAA]);
+
+        let part_spec = format!("{}@@{}", fat_target_path.display(), MIB);
+        let mtype_sys = Command::new("mtype")
+            .args(["-i", &part_spec, "::/isolinux/syslinux.cfg"])
+            .output()
+            .unwrap();
+        assert!(mtype_sys.status.success());
+        assert_eq!(mtype_sys.stdout, b"DEFAULT linux\nLABEL linux\n");
+        let mdir_sys = Command::new("mdir")
+            .args(["-a", "-i", &part_spec, "::/isolinux"])
+            .output()
+            .unwrap();
+        let mdir_txt = String::from_utf8_lossy(&mdir_sys.stdout).to_ascii_lowercase();
+        assert!(mdir_txt.contains("ldlinux"), "ldlinux.sys/.c32 must be installed: {mdir_txt}");
+    }
 
     // 2. MBR + pure-Rust NTFS (Windows BOOTMGR MBR)
     let ntfs_target_path = work.join("mbr_ntfs.img");
@@ -888,7 +890,13 @@ fn test_write_iso_to_mbr_syslinux_and_mbr_ntfs() {
 
 #[test]
 fn test_live_persistence_and_grub_mbr_qemu_seabios_boot() {
-    let have_tools = ["genisoimage", "grub-mkimage", "/sbin/mkfs.ext4", "/sbin/sfdisk"]
+    let have_tools = [
+        "genisoimage",
+        "grub-mkimage",
+        "/usr/lib/grub/i386-pc/boot.img",
+        "/sbin/mkfs.ext4",
+        "/sbin/sfdisk",
+    ]
         .iter()
         .all(|t| Path::new(t).exists() || which_exists(t));
     if !have_tools {
@@ -1195,7 +1203,7 @@ fn test_4kn_gpt_fat32_ntfs_and_qemu_ovmf_boot() {
     let iso_root = work.join("iso");
     fs::create_dir_all(iso_root.join("efi/boot")).unwrap();
     let efi_bin = iso_root.join("efi/boot/bootx64.efi");
-    let has_binutils = which_exists("as") && which_exists("ld");
+    let has_binutils = cfg!(target_arch = "x86_64") && which_exists("as") && which_exists("ld");
     if has_binutils {
         let asm_path = work.join("probe4k.s");
         let obj_path = work.join("probe4k.o");
