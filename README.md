@@ -59,7 +59,7 @@ On the HP test stick, the Mint write averaged 6.71 MB/s and the sustained direct
 
 ## Install and Use
 
-The v0.2.0 release package was installed and launched from its desktop entry in a fresh **Linux Mint 22.3 Cinnamon live VM (amd64)**. The installed app completed a fully verified write to a virtual USB. Ubuntu 24.04 is a build and CI target. A fresh Ubuntu desktop installation test is still open. [Installation evidence](docs/BENCHMARKS.md#published-package-on-a-clean-mint-desktop)
+The v0.2.0 release package was installed and launched from its desktop entry in a fresh **Linux Mint 22.3 Cinnamon live VM (amd64)**, completing a fully verified write to a virtual USB ([Installation evidence](docs/BENCHMARKS.md#published-package-on-a-clean-mint-desktop)). In **v0.4.1**, GitHub Actions (`CI #15`) also builds and checks `amd64 .deb`, `arm64 .deb`, `x86_64 .rpm`, and `OxiFlash-x86_64.AppImage` packages (including fresh-runner `.deb` installation + desktop launch on Ubuntu 24.04 x86_64 and native `arm64` CLI checks). Live desktop testing on Fedora and ARM64 hardware remains open.
 
 1. Download `oxiflash_0.4.1_amd64.deb`, `oxiflash_0.4.1_arm64.deb`, `oxiflash-0.4.1-1.x86_64.rpm`, or `OxiFlash-x86_64.AppImage` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/loftyabhi/oxiflash/releases), or build locally with `sh packaging/build-deb.sh` (outputs to `dist/`). Arch (`packaging/aur/`) and Flatpak (`packaging/flatpak/`) recipes are also included.
 2. Verify the download checksum (matching your downloaded files):

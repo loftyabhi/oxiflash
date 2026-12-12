@@ -6,8 +6,8 @@ OxiFlash performs raw block-device writes and parses untrusted ISO/WIM/filesyste
 
 | Version | Supported |
 | --- | --- |
-| `0.2.x` | Yes |
-| `< 0.2.0` | No — upgrade to `0.2.0` or newer |
+| `0.4.x` | Yes (`v0.4.1` current) |
+| `< 0.4.0` | No — upgrade to `v0.4.1` or newer |
 
 ## High-Priority Security & Safety Areas
 
@@ -15,7 +15,7 @@ Please report any issue affecting:
 
 - **Wrong-target selection:** internal SATA/NVMe disks, system mounts, or stacked devices appearing as eligible targets, or a replugged drive reusing a prior path/identity (`MAJ:MIN` / `DISK-SEQ`).
 - **FD-passing / Polkit boundary:** privilege escalation, fd-number spoofing, or argument injection between the GTK UI, UDisks2 `OpenDevice`, and `oxiflash-core --target-fd`.
-- **Filesystem / parser safety:** panics, integer overflows, out-of-bounds reads, path traversal, or symlink escapes in the Rust UDF/ISO9660 reader, FAT32 planner, or `libwim` wrapper.
+- **Filesystem / parser safety:** panics, integer overflows, out-of-bounds reads, path traversal, or symlink escapes in the Rust UDF/ISO9660 reader, FAT32/NTFS/regf-BCD writers, `libwim` wrapper, or `NBD` socket framing.
 - **Silent data corruption:** readback verification bypassing `O_DIRECT` / cache dropping or publishing GPT headers before verification passes.
 
 ## Reporting a Vulnerability

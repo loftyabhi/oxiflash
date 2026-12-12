@@ -10,8 +10,8 @@ OxiFlash is an independent Linux project inspired by [Rufus](https://github.com/
 sudo apt update
 sudo apt install -y \
   rustc cargo rust-clippy rustfmt \
-  libwim-dev wimtools ntfs-3g 7zip dosfstools mtools genisoimage fdisk util-linux \
-  python3 python3-gi gir1.2-gtk-3.0 gir1.2-udisks-2.0 udisks2 xvfb
+  libwim-dev wimtools ntfs-3g 7zip dosfstools mtools syslinux grub-pc-bin e2fsprogs zstd unzip genisoimage fdisk util-linux gettext qemu-utils \
+  python3 python3-gi gir1.2-gtk-3.0 gir1.2-udisks-2.0 udisks2 xvfb rpm desktop-file-utils appstream
 ```
 
 ### Build, Lint, and Test
@@ -48,7 +48,8 @@ Run the GUI from the repository root:
 ## Good Areas to Contribute
 
 - **Hardware & ISO test reports:** Test on different USB 2.0/3.x drives, SD card readers, NVMe enclosures, UEFI/BIOS motherboards, and Linux/Windows ISOs, then file a [Hardware Test Report](.github/ISSUE_TEMPLATE/hardware_test_report.yml).
-- **Roadmap features:** desktop translations (v0.2.1), Linux persistence (`casper-rw` / `writable`), Legacy MBR/Syslinux boot, compressed `.xz`/`.gz`/`.zst` streaming, and pure-Rust NTFS formatting. See [ROADMAP.md](ROADMAP.md) for sequencing.
+- **Translations (`locale/`):** Add new UI languages or improve existing `es`, `fr`, `de`, and `hi` catalogs — see [locale/CONTRIBUTING.md](locale/CONTRIBUTING.md).
+- **Distribution & store packaging:** Expand [packaging/flatpak/](packaging/flatpak/) with sandboxed C CLI dependencies for Flathub, maintain AUR/PPA/Snap recipes, and verify `.rpm` / `arm64 .deb` / `.AppImage` builds on target hardware. See [ROADMAP.md](ROADMAP.md) for current release coverage.
 
 ## Pull Request Checklist
 

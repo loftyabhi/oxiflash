@@ -13,6 +13,8 @@ rust/oxiflash-core/Cargo.lock
 # Packaging & local artifacts
 /dist/
 *.deb
+*.rpm
+*.AppImage
 *.img
 *.iso
 !assets/uefi-ntfs.img

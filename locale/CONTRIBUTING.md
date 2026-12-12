@@ -8,7 +8,7 @@ Run from the repository root after adding or editing `_("...")` UI strings:
 
 ```sh
 xgettext --language=Python --keyword=_ --from-code=UTF-8 \
-  --package-name=oxiflash --package-version=0.4.0 \
+  --package-name=oxiflash --package-version=0.4.1 \
   --output=locale/oxiflash.pot oxiflash/*.py
 ```
 

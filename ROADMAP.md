@@ -1,6 +1,6 @@
 # OxiFlash Roadmap & Project Status
 
-OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxiflash`). Status as of **12 December 2026 (`v0.4.0`)**.
+OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxiflash`). Status as of **12 December 2026 (`v0.4.1`)**.
 
 ## Product Promise
 
@@ -8,6 +8,10 @@ OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxif
 - **Feel:** Native Rust `O_DIRECT` throughput, honest 15-second moving-rate telemetry (zero page-cache illusions), live log window, and clean defaults.
 - **Ease:** Select USB drive, select ISO/IMG (or FreeDOS / Non bootable), choose options (plus Windows 11 bypasses or Windows To Go if desired), click **START** — or run `oxiflash write` from the CLI.
 - **Trust:** Never touches internal disks or system mounts, revalidates kernel block identity (`MAJ:MIN`, `DISK-SEQ`, size, sector size, serial) inside the Rust writer before sector 0, and verifies written bytes before publishing partition tables.
+
+## Shipped in v0.4.1
+
+- **Multi-Format Release Distribution (`amd64`/`arm64 .deb`, `x86_64 .rpm`, `x86_64 .AppImage`):** Added prefix-relocatable asset, locale, and binary resolution ([paths.py](oxiflash/paths.py)), Fedora/RHEL RPM packaging ([oxiflash.spec](packaging/rpm/oxiflash.spec)), ARM64 Debian dependency splitting ([build-deb.sh](packaging/build-deb.sh)), AppStream/desktop validation (`desktop-file-validate` + `appstreamcli validate --no-net --pedantic`), and automated GitHub Actions release publishing (`v0.4.1`).
 
 ## Shipped in v0.4.0
 
@@ -44,4 +48,5 @@ OxiFlash is an open-source, Rufus-inspired bootable USB creator for Linux (`oxif
 See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for recorded timings and evidence artifacts.
 
 ## Ongoing Follow-ups
-- Verify the latest `.deb`, AppImage, Flatpak, and `arm64` artifacts on fresh Ubuntu 24.04 desktop / ARM64 hardware and expand community `locale/` languages as new strings land.
+- Package sandboxed CLI dependencies inside [io.github.loftyabhi.OxiFlash.yml](packaging/flatpak/io.github.loftyabhi.OxiFlash.yml) for **Flathub** (Linux Mint Software Manager / GNOME Software) and publish Arch **AUR** / **AppImageHub** store listings.
+- Verify the published `v0.4.1` `.rpm`, `.AppImage`, and `arm64 .deb` packages on live Fedora, Ubuntu 24.04 desktop, and ARM64 hardware, and expand community `locale/` translations.

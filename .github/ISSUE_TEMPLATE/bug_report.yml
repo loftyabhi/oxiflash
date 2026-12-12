@@ -24,7 +24,7 @@ body:
     id: version
     attributes:
       label: Version / OS
-      placeholder: "v0.2.0 / Linux Mint 22.3 Cinnamon (x86_64)"
+      placeholder: "v0.4.1 / Linux Mint 22.3 Cinnamon (x86_64)"
     validations:
       required: true
   - type: textarea
