@@ -86,6 +86,7 @@ jobs:
       - name: Check installed commands, AppImage, and launch desktop entry
         run: |
           test "$(/usr/bin/oxiflash --version)" = "OxiFlash $(dpkg-query -W -f='${Version}' oxiflash)"
+          chmod +x ./release/OxiFlash-x86_64.AppImage
           APPIMAGE_EXTRACT_AND_RUN=1 ./release/OxiFlash-x86_64.AppImage --version
           /usr/lib/oxiflash/oxiflash-core --bench-sha256 1
           cd "$RUNNER_TEMP"
