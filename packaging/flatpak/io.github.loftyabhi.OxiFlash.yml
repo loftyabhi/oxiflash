@@ -56,6 +56,9 @@ modules:
         sha256: 3633db2b6c8b255eb86d3bf3df3059796bd1f08e50b8c9728c7eb66662e51300
 
   - name: e2fsprogs
+    # The bundled tdb in 1.47.1 defines bool, which became a keyword in C23.
+    build-options:
+      cflags: -std=gnu17
     buildsystem: simple
     build-commands:
       - ./configure --prefix=/app --sbindir=/app/sbin --bindir=/app/bin --libdir=/app/lib --with-root-prefix=/app --with-udev-rules-dir=no --with-systemd-unit-dir=no --with-crond-dir=no --disable-uuidd --disable-fsck --disable-defrag --disable-e2initrd-helper
@@ -75,6 +78,7 @@ modules:
     build-commands:
       - cargo build --release --manifest-path rust/oxiflash-core/Cargo.toml
       - install -Dm755 rust/oxiflash-core/target/release/oxiflash-core /app/lib/oxiflash/oxiflash-core
+      - ln -s ../lib/oxiflash/oxiflash-core /app/bin/oxiflash-core
       - install -d /app/lib/oxiflash/oxiflash
       - cp oxiflash/*.py /app/lib/oxiflash/oxiflash/
       - printf 'import os, sys\nsys.path.insert(0, os.path.dirname(__file__))\nfrom oxiflash.__main__ import main\nsys.exit(main())\n' > /app/lib/oxiflash/launch.py

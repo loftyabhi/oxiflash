@@ -28,6 +28,8 @@ for mod in "$repo/oxiflash/"*.py; do
 done
 cat <<'PY' > "$appdir/usr/lib/oxiflash/launch.py"
 import os, sys
+# -E ignores PYTHONPATH, so register bundled PyGObject explicitly.
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "python3", "dist-packages"))
 sys.path.insert(0, os.path.dirname(__file__))
 from oxiflash.__main__ import main
 sys.exit(main())
@@ -99,6 +101,24 @@ if [ "${BUNDLE_RUNTIME:-0}" = "1" ]; then
         fi
         APPIMAGE_EXTRACT_AND_RUN=1 "${LINUXDEPLOY}" "${deploy_args[@]}"
     fi
+    # linuxdeploy considers several libraries (including Expat) host-provided.
+    # Fill gaps for minimal systems, leaving the dynamic loader and libc to the host.
+    libdir="$appdir/usr/lib"
+    multiarch=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+    mkdir -p "$libdir/girepository-1.0"
+    cp /usr/lib/"$multiarch"/girepository-1.0/*.typelib "$libdir/girepository-1.0/"
+    {
+        ldd "$py_real"
+        find "$libdir" -type f -name '*.so*' -exec ldd {} + 2>/dev/null || true
+    } | awk '$2 == "=>" && $3 ~ /^\// {print $1, $3}' | sort -u |
+    while read -r soname source; do
+        case "$soname" in
+            libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|libutil.so.*|libmvec.so.*) continue ;;
+        esac
+        if [[ ! -e "$libdir/$soname" ]]; then
+            install -m644 "$source" "$libdir/$soname"
+        fi
+    done
     if command -v patchelf >/dev/null 2>&1; then
         patchelf --set-rpath '$ORIGIN:$ORIGIN/..' "$appdir/usr/lib/oxiflash/oxiflash-core" || true
     fi
@@ -119,9 +139,6 @@ fi
 export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 if [ -x "$HERE/usr/bin/python3" ]; then
     PYTHON_BIN="$HERE/usr/bin/python3"
-    export PYTHONHOME="$HERE/usr"
-    py_dir=$(find "$HERE/usr/lib" -maxdepth 1 -type d -name 'python3.*' | head -n 1)
-    export PYTHONPATH="$HERE/usr/lib/oxiflash${py_dir:+:$py_dir:$py_dir/lib-dynload}:$HERE/usr/lib/python3/dist-packages"
 else
     PYTHON_BIN="/usr/bin/python3"
 fi

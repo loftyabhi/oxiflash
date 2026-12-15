@@ -134,26 +134,25 @@ jobs:
         run: |
           docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/dist:/dist:ro" ubuntu:22.04 \
             /dist/OxiFlash-x86_64.AppImage --version
-          docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/dist:/dist:ro" ubuntu:22.04 \
-            bash -eu -c '
-              apt-get update -qq
-              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb x11-utils dbus-x11 >/dev/null
-              xvfb-run -a dbus-run-session -- bash -eu <<'CHECK'
-              /dist/OxiFlash-x86_64.AppImage &
-              pid=$!
-              for attempt in $(seq 1 50); do
-                window=$(xwininfo -root -tree | awk '/"OxiFlash [0-9]/ {print $1; exit}')
-                if [[ -n "$window" ]] && xwininfo -id "$window" | grep -q "Map State: IsViewable"; then
-                  kill "$pid" 2>/dev/null || true
-                  exit 0
-                fi
-                sleep 0.2
-              done
-              xwininfo -root -tree
-              kill "$pid" 2>/dev/null || true
-              exit 1
-              CHECK
-            '
+          docker run --rm -i -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/dist:/dist:ro" ubuntu:22.04 \
+            bash -eu <<'CONTAINER'
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb xauth x11-utils dbus-x11 >/dev/null
+          xvfb-run -a dbus-run-session -- bash -eu <<'CHECK'
+          /dist/OxiFlash-x86_64.AppImage &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in {1..50}; do
+            window=$(xwininfo -root -tree | awk '/"OxiFlash [0-9]/ {print $1; exit}')
+            if [[ -n "$window" ]] && xwininfo -id "$window" | grep -q 'Map State: IsViewable'; then
+              exit 0
+            fi
+            sleep 0.2
+          done
+          xwininfo -root -tree
+          exit 1
+          CHECK
+          CONTAINER
 
       - name: Upload portable AppImage artifact
         uses: actions/upload-artifact@v4
