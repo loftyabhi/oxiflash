@@ -182,7 +182,7 @@ jobs:
         run: |
           mkdir -p dist build-repo
           # Use the same Builder as the linter and include the AppStream screenshot ref.
-          flatpak run org.flatpak.Builder --user --force-clean --repo=build-repo \
+          dbus-run-session -- flatpak run org.flatpak.Builder --user --force-clean --repo=build-repo \
             --compose-url-policy=full --mirror-screenshots-url=https://dl.flathub.org/media \
             build-dir packaging/flatpak/io.github.loftyabhi.OxiFlash.yml
           flatpak build-bundle build-repo dist/OxiFlash-x86_64.flatpak io.github.loftyabhi.OxiFlash
