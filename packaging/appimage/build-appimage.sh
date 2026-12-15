@@ -101,6 +101,8 @@ if [ "${BUNDLE_RUNTIME:-0}" = "1" ]; then
         fi
         APPIMAGE_EXTRACT_AND_RUN=1 "${LINUXDEPLOY}" "${deploy_args[@]}"
     fi
+    # GdkPixbuf needs the MIME database even for its built-in PNG loader.
+    install -Dm644 /usr/share/mime/mime.cache "$appdir/usr/share/mime/mime.cache"
     # linuxdeploy considers several libraries (including Expat) host-provided.
     # Fill gaps for minimal systems, leaving the dynamic loader and libc to the host.
     libdir="$appdir/usr/lib"
@@ -136,6 +138,7 @@ if [ -d "$HERE/apprun-hooks" ]; then
         [ -r "$hook" ] && . "$hook"
     done
 fi
+export XDG_DATA_DIRS="$HERE/usr/share:$XDG_DATA_DIRS"
 export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 if [ -x "$HERE/usr/bin/python3" ]; then
     PYTHON_BIN="$HERE/usr/bin/python3"

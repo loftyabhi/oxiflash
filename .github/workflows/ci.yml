@@ -106,7 +106,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             libwim-dev wimtools ntfs-3g p7zip-full dosfstools mtools e2fsprogs zstd unzip xz-utils \
-            python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 libgtk-3-0 librsvg2-common patchelf file \
+            python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 libgtk-3-0 librsvg2-common shared-mime-info patchelf file \
             desktop-file-utils appstream
 
       - name: Download linuxdeploy, gtk plugin, and appimagetool
@@ -170,7 +170,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft*
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder xvfb xauth dbus-x11 x11-utils
+          sudo apt-get install -y flatpak xvfb xauth dbus-x11 x11-utils
           flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub \
             org.gnome.Platform//50 \
@@ -181,7 +181,10 @@ jobs:
       - name: Build Flatpak repo and bundle
         run: |
           mkdir -p dist build-repo
-          flatpak-builder --user --force-clean --repo=build-repo build-dir packaging/flatpak/io.github.loftyabhi.OxiFlash.yml
+          # Use the same Builder as the linter and include the AppStream screenshot ref.
+          flatpak run org.flatpak.Builder --user --force-clean --repo=build-repo \
+            --compose-url-policy=full --mirror-screenshots-url=https://dl.flathub.org/media \
+            build-dir packaging/flatpak/io.github.loftyabhi.OxiFlash.yml
           flatpak build-bundle build-repo dist/OxiFlash-x86_64.flatpak io.github.loftyabhi.OxiFlash
 
       - name: Lint and smoke-test Flatpak app and sandboxed tools
@@ -190,7 +193,7 @@ jobs:
           flatpak install --user -y dist/OxiFlash-x86_64.flatpak
           flatpak run io.github.loftyabhi.OxiFlash --version
           flatpak run --command=sh io.github.loftyabhi.OxiFlash -c \
-            'for t in oxiflash-core lsblk mkfs.fat mcopy mkfs.ntfs ntfscp mkfs.ext4 wimlib-imagex; do command -v "$t"; done'
+            'for t in oxiflash-core lsblk mkfs.fat mcopy mkfs.ntfs ntfscp mkfs.ext4 wimlib-imagex; do command -v "$t" || { echo "Missing $t"; exit 1; }; done'
           xvfb-run -a dbus-run-session -- bash -eu <<'CHECK'
           flatpak run io.github.loftyabhi.OxiFlash &
           for attempt in {1..50}; do
