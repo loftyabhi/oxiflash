@@ -4,7 +4,7 @@ const choose = document.querySelector("#choose");
 const options = document.querySelector("#options");
 const primary = document.querySelector("#primary");
 const feedback = document.querySelector("#feedback");
-const dialog = document.querySelector("dialog");
+
 let clearNotice;
 
 function showNav(open) {
@@ -91,20 +91,6 @@ document.querySelectorAll(".packages section").forEach((row) => {
       notice("Command selected. Use your device’s Copy action.");
     }
   });
-});
-
-document.querySelectorAll("[data-preview]").forEach((link) => {
-  link.addEventListener("click", (event) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || !dialog.showModal) return;
-    event.preventDefault();
-    document.querySelector("#caption").textContent = link.textContent.trim();
-    dialog.querySelector("img").src = link.href;
-    dialog.showModal();
-  });
-});
-dialog.querySelector("button").addEventListener("click", () => dialog.close());
-dialog.addEventListener("click", (event) => {
-  if (event.target === dialog) dialog.close();
 });
 
 function openRequirement() {

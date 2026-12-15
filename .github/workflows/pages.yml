@@ -5,6 +5,14 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - '.github/build_pages.py'
+      - 'docs/**'
+      - '*.md'
+      - 'LICENSE'
+      - 'locale/**/*.mo'
+      - 'packaging/**'
+      - 'oxiflash/*.py'
+      - 'rust/oxiflash-core/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -27,6 +35,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node --check site/app.js
+          node --check site/explore.js
           python3 - <<'PY'
           import json, pathlib, re, subprocess
           from xml.etree import ElementTree
@@ -41,10 +50,14 @@ jobs:
           if not links or links - urls:
               raise SystemExit(f'Check download links for {tag}: {links - urls}')
           PY
+      - name: Render documentation, screenshots and source from this checkout
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/pages-deps" markdown-it-py==4.0.0
+          PYTHONPATH="$RUNNER_TEMP/pages-deps" python3 .github/build_pages.py "$RUNNER_TEMP/public"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: ${{ runner.temp }}/public
 
   deploy:
     needs: build

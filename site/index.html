@@ -26,8 +26,8 @@
     <link rel="stylesheet" href="style.css" />
     <script type="application/ld+json">
       {
-        "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
+        "<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#context"/></svg>": "https://schema.org",
+        "<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#type"/></svg>": "SoftwareApplication",
         "name": "OxiFlash",
         "url": "https://loftyabhi.github.io/oxiflash/",
         "description": "Open-source bootable USB creator for Windows, Linux and FreeDOS images with a GTK interface, command line and write verification.",
@@ -35,7 +35,7 @@
         "operatingSystem": "Linux",
         "softwareVersion": "0.4.1",
         "isAccessibleForFree": true,
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "offers": { "<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#type"/></svg>": "Offer", "price": "0", "priceCurrency": "USD" },
         "image": "https://loftyabhi.github.io/oxiflash/assets/drive.webp",
         "license": "https://github.com/loftyabhi/oxiflash/blob/main/LICENSE",
         "downloadUrl": "https://loftyabhi.github.io/oxiflash/#downloads",
@@ -43,7 +43,9 @@
         "sameAs": "https://github.com/loftyabhi/oxiflash"
       }
     </script>
+    <link rel="stylesheet" href="explore.css" />
     <script defer src="app.js"></script>
+    <script defer src="explore.js"></script>
   </head>
   <body id="top">
     <a class="skip" href="#main">Skip to content</a>
@@ -60,6 +62,8 @@
           <a href="#features">Features</a>
           <a href="#downloads">Downloads</a>
           <a href="#benchmarks">Benchmarks</a>
+          <a href="#evidence">Evidence</a>
+          <a href="#docs-reader">Docs</a>
           <a href="#faq">FAQ</a>
         </nav>
         <a class="releases" href="https://github.com/loftyabhi/oxiflash/releases">
@@ -72,7 +76,11 @@
       <section class="hero">
         <div class="wrap hero-grid">
           <div class="intro">
-            <a class="release" href="https://github.com/loftyabhi/oxiflash/releases/tag/v0.4.1">
+            <a
+              class="release"
+              data-read="changelog"
+              href="https://github.com/loftyabhi/oxiflash/releases/tag/v0.4.1"
+            >
               <span></span>
               v0.4.1
               <b></b>
@@ -176,6 +184,10 @@
             <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#square-terminal" /></svg>
             <h2>Desktop and CLI</h2>
             <p>Use the GTK desktop app or script writes from your terminal.</p>
+            <button class="text-action" data-demo>
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#play" /></svg>
+              Try the demo
+            </button>
           </article>
         </div>
       </section>
@@ -272,6 +284,23 @@
             SHA-256 checksums
           </a>
         </div>
+        <details class="recipes">
+          <summary>Building for Arch Linux or Flatpak?</summary>
+          <p>These are build recipes. The four packages above are the ready-to-download v0.4.1 release.</p>
+          <div class="inline-links">
+            <a data-read="arch" href="https://github.com/loftyabhi/oxiflash/blob/main/packaging/aur/PKGBUILD">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#code-xml" /></svg>
+              Arch PKGBUILD
+            </a>
+            <a
+              data-read="flatpak"
+              href="https://github.com/loftyabhi/oxiflash/blob/main/packaging/flatpak/io.github.loftyabhi.OxiFlash.yml"
+            >
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#code-xml" /></svg>
+              Flatpak manifest
+            </a>
+          </div>
+        </details>
         <div id="feedback" role="status"></div>
       </section>
       <section class="results" id="benchmarks">
@@ -329,15 +358,127 @@
                 </div>
               </dl>
               <a data-preview href="assets/hp-usb-split-wim.png">
-                View Windows Setup
+                View split WIM files
                 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right" /></svg>
               </a>
             </article>
           </div>
-          <a class="more" href="https://github.com/loftyabhi/oxiflash/blob/main/docs/BENCHMARKS.md">
-            Full measurements and boot tests
-            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right" /></svg>
-          </a>
+          <div class="inline-links">
+            <a data-read="benchmarks" href="https://github.com/loftyabhi/oxiflash/blob/main/docs/BENCHMARKS.md">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#book-open" /></svg>
+              Full benchmark report
+            </a>
+            <a href="#evidence">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#expand" /></svg>
+              Browse screenshots
+            </a>
+          </div>
+        </div>
+      </section>
+      <section class="wrap block" id="evidence">
+        <div class="eyebrow">Test evidence</div>
+        <h2>See what booted.</h2>
+        <p>
+          Inspect the Windows installer, Linux boot menus and write checks. “HP USB” marks a physical drive. Some
+          tests booted that drive inside a virtual machine.
+        </p>
+        <div class="filters" role="group" aria-label="Filter screenshots">
+          <button data-filter="all" aria-pressed="true">All</button>
+          <button data-filter="windows" aria-pressed="false">Windows 11</button>
+          <button data-filter="linux" aria-pressed="false">Linux Mint</button>
+          <button data-filter="secure" aria-pressed="false">Secure Boot &amp; WIM</button>
+          <button data-filter="desktop" aria-pressed="false">Desktop</button>
+        </div>
+        <div class="captures" id="captures"><!-- captures --></div>
+        <div class="gallery-end">
+          <button id="show-all" class="secondary" aria-expanded="false" aria-controls="captures">
+            Show all screenshots
+          </button>
+          <span id="capture-count" role="status"></span>
+        </div>
+        <div class="lab">
+          <div>
+            <h3>Secure Boot logs</h3>
+            <p>In QEMU, the signed Windows loader started. The unsigned control was rejected.</p>
+          </div>
+          <div class="lab-links">
+            <a
+              data-read="boot-log"
+              href="https://github.com/loftyabhi/oxiflash/blob/main/docs/evidence/win11-secure-boot.log"
+            >
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#terminal" /></svg>
+              Windows log
+            </a>
+            <a
+              data-read="control"
+              href="https://github.com/loftyabhi/oxiflash/blob/main/docs/evidence/unsigned-control.log"
+            >
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#terminal" /></svg>
+              Control log
+            </a>
+            <a
+              data-read="smoke"
+              href="https://github.com/loftyabhi/oxiflash/blob/main/docs/evidence/uefi-ntfs-smoke.sh"
+            >
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#code-xml" /></svg>
+              Test script
+            </a>
+          </div>
+        </div>
+      </section>
+      <section class="results" id="docs-reader">
+        <div class="wrap block">
+          <div class="eyebrow">Documentation</div>
+          <h2>Inside OxiFlash.</h2>
+          <div class="shelf">
+            <a data-read="benchmarks" href="https://github.com/loftyabhi/oxiflash/blob/main/docs/BENCHMARKS.md">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#microchip" /></svg>
+              Benchmarks
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#chevron-right" /></svg>
+            </a>
+            <a
+              data-read="architecture"
+              href="https://github.com/loftyabhi/oxiflash/blob/main/docs/ARCHITECTURE.md"
+            >
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#layers" /></svg>
+              Architecture
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#chevron-right" /></svg>
+            </a>
+            <a data-read="roadmap" href="https://github.com/loftyabhi/oxiflash/blob/main/ROADMAP.md">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right" /></svg>
+              Roadmap
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#chevron-right" /></svg>
+            </a>
+            <a data-read="changelog" href="https://github.com/loftyabhi/oxiflash/blob/main/CHANGELOG.md">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#file-text" /></svg>
+              Changelog
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#chevron-right" /></svg>
+            </a>
+            <a data-read="security" href="https://github.com/loftyabhi/oxiflash/blob/main/SECURITY.md">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#shield-check" /></svg>
+              Security
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#chevron-right" /></svg>
+            </a>
+            <a data-read="contributing" href="https://github.com/loftyabhi/oxiflash/blob/main/CONTRIBUTING.md">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#github" /></svg>
+              Contributing
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#chevron-right" /></svg>
+            </a>
+          </div>
+          <div class="inline-links">
+            <a data-read="readme" href="https://github.com/loftyabhi/oxiflash/blob/main/README.md">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#code-xml" /></svg>
+              Browse source files
+            </a>
+            <button data-demo>
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#play" /></svg>
+              Try the desktop demo
+            </button>
+            <a href="https://github.com/loftyabhi/oxiflash/issues/new?template=hardware_test_report.yml">
+              Report a hardware test
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right" /></svg>
+            </a>
+          </div>
         </div>
       </section>
       <section class="wrap block faq" id="faq">
@@ -407,7 +548,9 @@
             <summary>Is OxiFlash free and open source?</summary>
             <p>
               Yes. OxiFlash is an independent Linux project released under the
-              <a href="https://github.com/loftyabhi/oxiflash/blob/main/LICENSE">GNU GPL v3 or later</a>
+              <a data-read="license" href="https://github.com/loftyabhi/oxiflash/blob/main/LICENSE">
+                GNU GPL v3 or later
+              </a>
               . You can
               <a href="https://github.com/loftyabhi/oxiflash">browse the source</a>
               and
@@ -424,7 +567,15 @@
           <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#zap" /></svg>
           OxiFlash
         </a>
-        <span>Free and open source · GPL v3+</span>
+        <div class="credit">
+          Created by
+          <a href="https://github.com/loftyabhi#-active-projects">
+            loftyabhi · Portfolio
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right" /></svg>
+          </a>
+        </div>
+        <a data-read="readme" href="https://github.com/loftyabhi/oxiflash/blob/main/README.md">Source explorer</a>
+        <a data-read="license" href="https://github.com/loftyabhi/oxiflash/blob/main/LICENSE">GPL v3+</a>
         <a href="https://github.com/loftyabhi/oxiflash">
           <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#github" /></svg>
           GitHub
@@ -433,14 +584,118 @@
         <a href="https://github.com/loftyabhi/oxiflash/issues">Issues</a>
       </div>
     </footer>
-    <dialog aria-labelledby="caption">
-      <div>
-        <span id="caption"></span>
-        <button aria-label="Close screenshot">
+
+    <dialog id="viewer" aria-labelledby="caption">
+      <div class="tools">
+        <div>
+          <strong id="caption"></strong>
+          <small id="context"></small>
+        </div>
+        <button id="zoom" aria-label="Zoom in">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#zoom-in" /></svg>
+        </button>
+        <a id="original" target="_blank" rel="noopener" aria-label="Open original image in new tab">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#external-link" /></svg>
+        </a>
+        <button data-close aria-label="Close screenshot" autofocus>
           <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#x" /></svg>
         </button>
       </div>
-      <img alt="" />
+      <div id="stage" tabindex="0" role="region" aria-label="Screenshot"><img alt="" /></div>
+      <div class="stepper">
+        <button id="prev">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#chevron-left" /></svg>
+          Previous
+        </button>
+        <span id="position" aria-live="polite"></span>
+        <button id="next">
+          Next
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#chevron-right" /></svg>
+        </button>
+      </div>
     </dialog>
+    <dialog id="reader" aria-label="Project reader">
+      <div class="tools">
+        <select aria-label="Choose a document or source file" id="files">
+          <!-- files -->
+        </select>
+        <button id="paper" aria-label="Light reading mode" aria-pressed="false" title="Toggle reading theme">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#sun" /></svg>
+        </button>
+        <button id="copy-text" aria-label="Copy file contents" title="Copy file contents">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#copy" /></svg>
+        </button>
+        <a
+          id="github-file"
+          target="_blank"
+          rel="noopener"
+          aria-label="View file on GitHub"
+          title="View file on GitHub"
+        >
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#github" /></svg>
+        </a>
+        <button data-close aria-label="Close reader" autofocus>
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#x" /></svg>
+        </button>
+      </div>
+      <div class="find">
+        <select id="jump" aria-label="Jump to heading"></select>
+        <label>
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#search" /></svg>
+          <input id="query" type="search" placeholder="Find in file" aria-label="Find in file" />
+        </label>
+        <span role="status" id="matches"></span>
+        <button id="previous-match" aria-label="Previous match">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#chevron-left" /></svg>
+        </button>
+        <button id="next-match" aria-label="Next match">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#chevron-right" /></svg>
+        </button>
+      </div>
+      <article id="page" tabindex="0" aria-label="File contents"></article>
+      <div class="statusline">
+        <button id="return-file" hidden>← Back</button>
+        <span id="file-path"></span>
+        <span role="status" id="copy-status"></span>
+      </div>
+    </dialog>
+    <dialog id="demo" aria-labelledby="demo-title">
+      <div class="tools">
+        <strong id="demo-title">OxiFlash desktop demo</strong>
+        <button data-close aria-label="Close demo" autofocus>
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#x" /></svg>
+        </button>
+      </div>
+      <p>Simulated steps only. This preview never accesses your drives.</p>
+      <div class="demo-controls">
+        <select id="preset" aria-label="Choose an example">
+          <option>Windows 11</option>
+          <option>Linux Mint</option>
+          <option>FreeDOS</option>
+        </select>
+        <select id="locale" aria-label="Demo language">
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="hi">हिन्दी</option>
+        </select>
+      </div>
+      <div id="example">
+        <dl></dl>
+        <progress value="0" max="100" aria-label="Simulated progress"></progress>
+        <div>
+          <span role="status"></span>
+          <button id="start"></button>
+        </div>
+      </div>
+      <a data-preview href="assets/mint-22.3-verified.png">
+        See a real verified write
+        <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#expand" /></svg>
+      </a>
+    </dialog>
+    <script id="translations" type="application/json">
+      "DEMO_TRANSLATIONS"
+    </script>
   </body>
 </html>

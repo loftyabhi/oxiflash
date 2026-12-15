@@ -130,8 +130,7 @@ nav,
 .runs a,
 .more,
 footer .wrap,
-footer a,
-dialog div {
+footer a {
   display: flex;
   align-items: center;
 }
@@ -659,17 +658,6 @@ dialog {
 dialog::backdrop {
   background: #000c;
 }
-dialog div {
-  justify-content: space-between;
-  padding-left: 8px;
-  margin-bottom: 8px;
-}
-dialog img {
-  display: block;
-  max-width: 100%;
-  max-height: 75vh;
-  margin: auto;
-}
 body {
   overflow-x: clip;
 }
@@ -1070,4 +1058,25 @@ body {
   display: block;
   border-radius: 12px;
   margin-bottom: 12px;
+}
+footer .wrap {
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+.credit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+}
+.credit a {
+  color: #ff935b;
+}
+.credit a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 740px) {
+  footer .credit {
+    width: 100%;
+  }
 }
