@@ -1,0 +1,55 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check JavaScript and published package links
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --check site/app.js
+          python3 - <<'PY'
+          import json, pathlib, re, subprocess
+          from xml.etree import ElementTree
+          site = pathlib.Path('site')
+          ElementTree.parse(site / 'sitemap.xml')
+          page = (site / 'index.html').read_text()
+          app = json.loads(re.search(r'<script type="application/ld\+json">(.+?)</script>', page, re.S)[1])
+          tag = 'v' + app['softwareVersion']
+          assets = json.loads(subprocess.check_output(['gh', 'release', 'view', tag, '--json', 'assets']))['assets']
+          urls = {asset['url'] for asset in assets}
+          links = set(re.findall(r'href="([^"]+/releases/download/[^"]+)"', page))
+          if not links or links - urls:
+              raise SystemExit(f'Check download links for {tag}: {links - urls}')
+          PY
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - name: Deploy site
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -8,6 +8,12 @@
   <strong>Fast, verified Windows &amp; Linux bootable USB creator for Linux (Rust + GTK 3) — an independent, open-source Rufus-inspired USB imaging tool.</strong>
 </p>
 
+<p align="center">
+  <a href="https://loftyabhi.github.io/oxiflash/"><strong>OxiFlash website</strong></a> ·
+  <a href="https://loftyabhi.github.io/oxiflash/#downloads">Download for Linux</a> ·
+  <a href="https://loftyabhi.github.io/oxiflash/windows-11-bootable-usb-linux/">Windows USB guide</a>
+</p>
+
 [![CI](https://github.com/loftyabhi/oxiflash/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/loftyabhi/oxiflash/actions/workflows/ci.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
 [![Platform: Linux amd64 / arm64](https://img.shields.io/badge/Platform-Linux%20x86__64%20%7C%20arm64-orange.svg)](#install-and-use)

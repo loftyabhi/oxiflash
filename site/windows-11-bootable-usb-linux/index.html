@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How to create a Windows 11 bootable USB on Linux | OxiFlash</title>
+    <meta
+      name="description"
+      content="Make a Windows 11 installer on Ubuntu, Linux Mint or Fedora with OxiFlash. Choose GPT, handle large Windows images and verify the USB before booting."
+    />
+    <link rel="canonical" href="https://loftyabhi.github.io/oxiflash/windows-11-bootable-usb-linux/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="How to make a Windows 11 USB on Linux with OxiFlash" />
+    <meta property="og:url" content="https://loftyabhi.github.io/oxiflash/windows-11-bootable-usb-linux/" />
+    <meta property="og:image" content="https://loftyabhi.github.io/oxiflash/assets/hp-usb-split-wim.png" />
+    <link rel="icon" href="../assets/icon.png" />
+    <link rel="stylesheet" href="../style.css" />
+  </head>
+  <body class="guide">
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="../">
+          <svg aria-hidden="true" viewBox="0 0 36 40"><path d="M20 1H34L21 16H33L5 40L14 23H2Z" /></svg>
+          OxiFlash
+        </a>
+        <a class="releases" href="../#downloads">
+          Downloads
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#download" /></svg>
+        </a>
+      </div>
+    </header>
+    <main class="wrap block">
+      <div class="eyebrow">OxiFlash guide</div>
+      <h1>How to create a Windows 11 bootable USB on Linux</h1>
+      <p>
+        Start with a Windows 11 ISO from
+        <a href="https://www.microsoft.com/software-download/windows11">Microsoft</a>
+        , a Linux computer and a USB drive with space for the installer. Get a 16 GB or larger drive if you’re
+        unsure.
+        <strong>Back up everything on the USB. Writing the installer erases the drive.</strong>
+      </p>
+      <h2>1. Install OxiFlash</h2>
+      <p>
+        <a href="../#downloads">Download OxiFlash</a>
+        for the Linux computer you’re using. Choose the DEB for Ubuntu, Debian or Mint, or the RPM for Fedora. Open
+        a terminal in your download folder and run the command next to your package. Launch OxiFlash from the
+        applications menu.
+      </p>
+      <h2>2. Choose the USB and Windows ISO</h2>
+      <p>
+        Plug in the USB drive. Match the device model and capacity to your drive, then click
+        <strong>SELECT</strong>
+        and open the ISO. Use the ISO extraction option for a Windows installer. Windows To Go serves a different
+        purpose by running Windows from the USB itself.
+      </p>
+      <h2>3. Set up UEFI boot</h2>
+      <p>
+        Choose
+        <strong>GPT</strong>
+        for a UEFI PC. If the ISO contains an
+        <code>install.wim</code>
+        file too large for FAT32, OxiFlash can split it into parts that Windows Setup reads together. You can also
+        choose NTFS to keep the file intact. OxiFlash adds a small UEFI boot partition for that layout.
+      </p>
+      <h2>4. Write and verify</h2>
+      <p>
+        Under
+        <strong>Show advanced format options</strong>
+        , choose full SHA-256 readback for a complete check. Click
+        <strong>START</strong>
+        and review the Windows installation options. Confirm the target model, capacity and device path one last
+        time before clicking
+        <strong>Erase and write</strong>
+        . Wait for
+        <strong>Verified</strong>
+        , then safely eject the USB.
+      </p>
+      <h2>5. Boot the target PC</h2>
+      <p>
+        Insert the USB, start the computer and select the drive’s UEFI entry in its boot menu. If you only want to
+        check the installer, stop when Windows Setup opens. You don’t need to modify the PC’s partitions to test
+        that the USB boots.
+      </p>
+      <figure>
+        <a href="../assets/hp-usb-split-wim.png">
+          <img
+            src="../assets/hp-usb-split-wim.png"
+            alt="Windows 11 Setup showing the destination selection screen during the split-WIM test"
+            width="1280"
+            height="800"
+            loading="lazy"
+          />
+        </a>
+        <figcaption>
+          Windows 11 24H2 Setup in the OxiFlash FAT32 split-WIM test.
+          <a href="https://github.com/loftyabhi/oxiflash/blob/main/docs/BENCHMARKS.md">Read the test report</a>
+          .
+        </figcaption>
+      </figure>
+      <a href="../">← Back to OxiFlash</a>
+    </main>
+  </body>
+</html>

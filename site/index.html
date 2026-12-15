@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OxiFlash — Bootable USB creator for Linux</title>
+    <meta
+      name="description"
+      content="Looking for Rufus for Linux? OxiFlash is a free, independent alternative. Create bootable Windows 11, Linux and FreeDOS USB drives with write verification."
+    />
+    <link rel="canonical" href="https://loftyabhi.github.io/oxiflash/" />
+    <meta name="robots" content="max-image-preview:large" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="OxiFlash" />
+    <meta property="og:url" content="https://loftyabhi.github.io/oxiflash/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0a0b0d" />
+    <meta property="og:title" content="OxiFlash — Bootable USB creator for Linux" />
+    <meta
+      property="og:description"
+      content="Write Windows, Linux and FreeDOS USB drives with built-in verification. Free and open source."
+    />
+    <meta property="og:image" content="https://loftyabhi.github.io/oxiflash/assets/drive.webp" />
+    <link rel="icon" href="assets/icon.png" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/space.woff2" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "OxiFlash",
+        "url": "https://loftyabhi.github.io/oxiflash/",
+        "description": "Open-source bootable USB creator for Windows, Linux and FreeDOS images with a GTK interface, command line and write verification.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Linux",
+        "softwareVersion": "0.4.1",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "image": "https://loftyabhi.github.io/oxiflash/assets/drive.webp",
+        "license": "https://github.com/loftyabhi/oxiflash/blob/main/LICENSE",
+        "downloadUrl": "https://loftyabhi.github.io/oxiflash/#downloads",
+        "releaseNotes": "https://github.com/loftyabhi/oxiflash/releases/tag/v0.4.1",
+        "sameAs": "https://github.com/loftyabhi/oxiflash"
+      }
+    </script>
+    <script defer src="app.js"></script>
+  </head>
+  <body id="top">
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#top">
+          <svg aria-hidden="true" viewBox="0 0 36 40"><path d="M20 1H34L21 16H33L5 40L14 23H2Z" /></svg>
+          OxiFlash
+        </a>
+        <button class="toggle" aria-controls="nav" aria-expanded="false" aria-label="Toggle navigation">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#menu" /></svg>
+        </button>
+        <nav id="nav" aria-label="Main">
+          <a href="#features">Features</a>
+          <a href="#downloads">Downloads</a>
+          <a href="#benchmarks">Benchmarks</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <a class="releases" href="https://github.com/loftyabhi/oxiflash/releases">
+          All releases
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right" /></svg>
+        </a>
+      </div>
+    </header>
+    <main id="main">
+      <section class="hero">
+        <div class="wrap hero-grid">
+          <div class="intro">
+            <a class="release" href="https://github.com/loftyabhi/oxiflash/releases/tag/v0.4.1">
+              <span></span>
+              v0.4.1
+              <b></b>
+              Release notes
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right" /></svg>
+            </a>
+            <h1>
+              Bootable USBs.
+              <br />
+              Made on
+              <em>Linux.</em>
+            </h1>
+            <p>
+              Create bootable Windows, Linux, and FreeDOS drives with a native Rust engine and built-in write
+              verification.
+            </p>
+            <div class="actions">
+              <div class="split">
+                <a
+                  id="primary"
+                  href="https://github.com/loftyabhi/oxiflash/releases/download/v0.4.1/oxiflash_0.4.1_amd64.deb"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#download" /></svg>
+                  Download .deb
+                </a>
+                <button
+                  id="choose"
+                  aria-label="Choose a Linux package"
+                  aria-expanded="false"
+                  aria-controls="options"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#chevron-down" /></svg>
+                </button>
+                <div id="options" hidden></div>
+              </div>
+              <a class="secondary" href="https://github.com/loftyabhi/oxiflash">
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#github" /></svg>
+                Source code
+              </a>
+            </div>
+            <div class="meta">
+              <span id="selection">Debian / Ubuntu / Mint · x86_64 · 2.87 MB</span>
+              <a href="#downloads">Other downloads</a>
+            </div>
+          </div>
+          <div class="art" aria-hidden="true">
+            <div class="field"></div>
+            <svg class="traces" viewBox="0 0 850 610" fill="none">
+              <defs>
+                <linearGradient id="fade">
+                  <stop stop-color="#ff6016" stop-opacity="0" />
+                  <stop offset=".47" stop-color="#ff631c" />
+                  <stop offset="1" stop-color="#ff6016" stop-opacity="0" />
+                </linearGradient>
+                <pattern id="dots" width="21" height="21" patternUnits="userSpaceOnUse">
+                  <circle cx="2" cy="2" r="1" fill="#ff914d" opacity=".28" />
+                </pattern>
+              </defs>
+              <path fill="url(#dots)" d="M88 153H420V386H88zM476 258H810V470H476z" />
+              <g stroke="url(#fade)" opacity=".72">
+                <path
+                  d="M0 336H146L269 213H380L495 98H865M30 322H139L260 201H369L483 87H792M0 293H140L280 153H367L486 34H850"
+                />
+                <path
+                  d="M127 550H332L458 424H565L694 295H855M40 576H332L469 439H573L704 308H850M74 606H346L478 474H586L699 361H850"
+                />
+                <path d="M40 421H212L485 148H820M214 503H362L478 387H557L701 243H850" />
+              </g>
+              <g fill="#ff7829">
+                <circle cx="260" cy="201" r="3" />
+                <circle cx="367" cy="153" r="2" />
+                <circle cx="573" cy="439" r="3" />
+                <circle cx="699" cy="361" r="2" />
+                <circle cx="458" cy="424" r="2" />
+              </g>
+            </svg>
+            <img fetchpriority="high" src="assets/drive.webp" width="1536" height="1024" alt="" />
+          </div>
+        </div>
+      </section>
+      <section class="features" id="features" aria-label="Features">
+        <div class="wrap cols">
+          <article>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M2 4L10 3V11H2ZM12 2.75L22 1.5V11H12ZM2 13H10V21L2 20ZM12 13H22V22.5L12 21.25Z" />
+            </svg>
+            <h2>Windows ready</h2>
+            <p>Create Windows 10 and 11 installers, even with WIM files over 4 GB.</p>
+          </article>
+          <article>
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#linux" /></svg>
+            <h2>Linux persistence</h2>
+            <p>Keep files and settings between boots on supported live images.</p>
+          </article>
+          <article>
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#shield-check" /></svg>
+            <h2>Write verification</h2>
+            <p>Sample key blocks with Fast mode or run a full SHA-256 readback.</p>
+          </article>
+          <article>
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#square-terminal" /></svg>
+            <h2>Desktop and CLI</h2>
+            <p>Use the GTK desktop app or script writes from your terminal.</p>
+          </article>
+        </div>
+      </section>
+      <section class="wrap block" id="downloads">
+        <div class="eyebrow">Downloads</div>
+        <h2>
+          Get OxiFlash
+          <em>v0.4.1</em>
+        </h2>
+        <p>Choose your Linux package, then run its command in your download folder.</p>
+        <div class="packages">
+          <section data-label="Debian / Ubuntu / Mint" data-arch="x86_64" data-type=".deb">
+            <div class="platform">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ubuntu" /></svg>
+              <h3>
+                Debian, Ubuntu, Mint
+                <small>x86_64 · Intel / AMD</small>
+              </h3>
+            </div>
+            <div class="command"><code>sudo apt install ./oxiflash_0.4.1_amd64.deb</code></div>
+            <a
+              href="https://github.com/loftyabhi/oxiflash/releases/download/v0.4.1/oxiflash_0.4.1_amd64.deb"
+              aria-label="Download .deb 2.87 MB for x86_64"
+            >
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#download" /></svg>
+              .deb
+              <small>2.87 MB</small>
+            </a>
+          </section>
+          <section data-label="Debian / Ubuntu / Mint" data-arch="ARM64" data-type=".deb">
+            <div class="platform">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#cpu" /></svg>
+              <h3>
+                Debian, Ubuntu, Mint
+                <small>ARM64</small>
+              </h3>
+            </div>
+            <div class="command"><code>sudo apt install ./oxiflash_0.4.1_arm64.deb</code></div>
+            <a
+              href="https://github.com/loftyabhi/oxiflash/releases/download/v0.4.1/oxiflash_0.4.1_arm64.deb"
+              aria-label="Download .deb 2.82 MB for ARM64"
+            >
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#download" /></svg>
+              .deb
+              <small>2.82 MB</small>
+            </a>
+          </section>
+          <section data-label="Fedora" data-arch="x86_64" data-type=".rpm">
+            <div class="platform">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#fedora" /></svg>
+              <h3>
+                Fedora
+                <small>x86_64 · Intel / AMD</small>
+              </h3>
+            </div>
+            <div class="command"><code>sudo dnf install ./oxiflash-0.4.1-1.x86_64.rpm</code></div>
+            <a
+              href="https://github.com/loftyabhi/oxiflash/releases/download/v0.4.1/oxiflash-0.4.1-1.x86_64.rpm"
+              aria-label="Download .rpm 2.02 MB for x86_64"
+            >
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#download" /></svg>
+              .rpm
+              <small>2.02 MB</small>
+            </a>
+          </section>
+          <section data-label="AppImage" data-arch="x86_64" data-type="AppImage">
+            <div class="platform">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#appimage" /></svg>
+              <h3>
+                AppImage
+                <small>x86_64 · Intel / AMD</small>
+              </h3>
+            </div>
+            <div class="command">
+              <code>chmod +x ./OxiFlash-x86_64.AppImage &amp;&amp; ./OxiFlash-x86_64.AppImage</code>
+            </div>
+            <a
+              href="https://github.com/loftyabhi/oxiflash/releases/download/v0.4.1/OxiFlash-x86_64.AppImage"
+              aria-label="Download AppImage 4.19 MB for x86_64"
+            >
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#download" /></svg>
+              AppImage
+              <small>4.19 MB</small>
+            </a>
+          </section>
+        </div>
+        <div class="notes">
+          <p>
+            The v0.4.1 AppImage needs system Python 3, PyGObject, GTK 3 and wimlib.
+            <a href="#requirements">Check requirements</a>
+          </p>
+          <a href="https://github.com/loftyabhi/oxiflash/releases/download/v0.4.1/SHA256SUMS.txt">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#fingerprint" /></svg>
+            SHA-256 checksums
+          </a>
+        </div>
+        <div id="feedback" role="status"></div>
+      </section>
+      <section class="results" id="benchmarks">
+        <div class="wrap block">
+          <div class="eyebrow">Benchmarks</div>
+          <h2>Tested on a real USB drive.</h2>
+          <p>
+            Two writes to the same 62.03 GB HP flash drive on Linux Mint 22.3. Results vary with your hardware and
+            image.
+          </p>
+          <div class="runs">
+            <article>
+              <h3>
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#linux" /></svg>
+                Linux Mint 22.3
+              </h3>
+              <p>2.88 GiB · Direct disk write</p>
+              <dl>
+                <div>
+                  <dt>Elapsed</dt>
+                  <dd>7m 20s</dd>
+                </div>
+                <div>
+                  <dt>Write rate</dt>
+                  <dd>6.71 MB/s</dd>
+                </div>
+                <div>
+                  <dt>Fast check</dt>
+                  <dd>1.30 s</dd>
+                </div>
+              </dl>
+              <a data-preview href="assets/hp-usb-mint-grub.png">
+                View Mint boot menu
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right" /></svg>
+              </a>
+            </article>
+            <article>
+              <h3>
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#monitor" /></svg>
+                Windows 11 24H2
+              </h3>
+              <p>5.43 GiB · GPT + FAT32 · Split WIM</p>
+              <dl>
+                <div>
+                  <dt>Elapsed</dt>
+                  <dd>16m 20s</dd>
+                </div>
+                <div>
+                  <dt>Write rate</dt>
+                  <dd>6.40 MB/s</dd>
+                </div>
+                <div>
+                  <dt>Fast check</dt>
+                  <dd>1.18 s</dd>
+                </div>
+              </dl>
+              <a data-preview href="assets/hp-usb-split-wim.png">
+                View Windows Setup
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right" /></svg>
+              </a>
+            </article>
+          </div>
+          <a class="more" href="https://github.com/loftyabhi/oxiflash/blob/main/docs/BENCHMARKS.md">
+            Full measurements and boot tests
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right" /></svg>
+          </a>
+        </div>
+      </section>
+      <section class="wrap block faq" id="faq">
+        <div>
+          <div class="eyebrow">FAQ</div>
+          <h2>Common questions</h2>
+          <a class="more" href="windows-11-bootable-usb-linux/">
+            Make a Windows 11 USB on Linux
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-right" /></svg>
+          </a>
+        </div>
+        <div>
+          <details>
+            <summary>Which package should I download?</summary>
+            <p>
+              Run
+              <code>uname -m</code>
+              on the Linux computer that will write the USB. Use x86_64 for most Intel and AMD PCs, or ARM64 for
+              aarch64. Choose DEB on Ubuntu, Mint or Debian and RPM on Fedora. The operating system you want to put
+              on the drive doesn’t affect the choice.
+            </p>
+          </details>
+          <details id="requirements">
+            <summary>What does the AppImage need?</summary>
+            <p>
+              Version 0.4.1 uses the host’s Python 3, GTK 3 with PyGObject, wimlib and disk utilities. For
+              automatic dependency installation, choose the DEB or RPM where available. See the
+              <a href="https://github.com/loftyabhi/oxiflash/blob/v0.4.1/README.md#install-and-use">
+                release guide
+              </a>
+              for setup instructions.
+            </p>
+          </details>
+          <details>
+            <summary>How do I verify my download?</summary>
+            <p>
+              Save
+              <a href="https://github.com/loftyabhi/oxiflash/releases/download/v0.4.1/SHA256SUMS.txt">
+                SHA256SUMS.txt
+              </a>
+              next to your package. In that folder run
+              <code>sha256sum --check --ignore-missing SHA256SUMS.txt</code>
+              . Check that your file is listed as OK before installing.
+            </p>
+          </details>
+          <details>
+            <summary>Will writing a USB erase my files?</summary>
+            <p>
+              Yes. Back up the target drive before you start. Select the source image and double-check the drive
+              model, size and device path before confirming “Erase and write”. Wait for verification before
+              unplugging the drive.
+            </p>
+          </details>
+          <details>
+            <summary>What does verification check?</summary>
+            <p>
+              Fast mode reads back boot data and sampled blocks. Full mode reads the written data back and checks
+              its SHA-256 hash. Neither check proves the original image is trustworthy. Verify your ISO against its
+              publisher’s checksum first.
+            </p>
+            <a data-preview href="assets/mint-22.3-verified.png">
+              See a verified write in OxiFlash v0.2.0
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right" /></svg>
+            </a>
+          </details>
+          <details>
+            <summary>Is OxiFlash free and open source?</summary>
+            <p>
+              Yes. OxiFlash is an independent Linux project released under the
+              <a href="https://github.com/loftyabhi/oxiflash/blob/main/LICENSE">GNU GPL v3 or later</a>
+              . You can
+              <a href="https://github.com/loftyabhi/oxiflash">browse the source</a>
+              and
+              <a href="https://github.com/loftyabhi/oxiflash/issues">report an issue on GitHub</a>
+              .
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <a class="brand" href="#top">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#zap" /></svg>
+          OxiFlash
+        </a>
+        <span>Free and open source · GPL v3+</span>
+        <a href="https://github.com/loftyabhi/oxiflash">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#github" /></svg>
+          GitHub
+        </a>
+        <a href="https://github.com/loftyabhi/oxiflash/releases">Releases</a>
+        <a href="https://github.com/loftyabhi/oxiflash/issues">Issues</a>
+      </div>
+    </footer>
+    <dialog aria-labelledby="caption">
+      <div>
+        <span id="caption"></span>
+        <button aria-label="Close screenshot">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#x" /></svg>
+        </button>
+      </div>
+      <img alt="" />
+    </dialog>
+  </body>
+</html>
